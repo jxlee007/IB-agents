@@ -34,6 +34,25 @@ class LayerRouter:
             for p in self.providers
         ]
 
+    def is_available(self, name: str) -> bool:
+        """Return True if the named provider is configured and not cooling down."""
+        now = time.monotonic()
+        for provider in self.providers:
+            if provider.name == name:
+                return provider.is_configured() and self._cooldown_until.get(name, 0.0) <= now
+        return False
+
+    def record_failure(self, name: str, exc: Exception) -> None:
+        """Put a provider into cooldown after a streaming or REST failure."""
+        self._cooldown_until[name] = time.monotonic() + self.cooldown_seconds
+        logger.warning(
+            "[%s] %s failed, cooling down %ss: %s",
+            self.layer,
+            name,
+            self.cooldown_seconds,
+            exc,
+        )
+
     async def execute(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         """Try providers in order, skipping unconfigured or cooling-down ones independently."""
         now = time.monotonic()
