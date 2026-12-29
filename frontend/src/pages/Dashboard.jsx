@@ -18,6 +18,7 @@ import {
 export default function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [countdown, setCountdown] = useState(60);
   const user = getCurrentUser();
 
   const loadSummary = async (showToast = false) => {
@@ -36,14 +37,24 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadSummary(false);
+    const timer = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          loadSummary(false);
+          return 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
   }, []);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-5">
       {/* Welcome Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-[34px] font-semibold text-[var(--ink-primary)] tracking-tight leading-tight">
             Subscription Operations
           </h1>
           <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
@@ -51,18 +62,17 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => loadSummary(true)}
-            disabled={loading}
-            className="flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium bg-[var(--surface-card)] hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-neutral-800 dark:text-neutral-100 shadow-theme-control transition w-full sm:w-auto whitespace-nowrap"
+          <div
+            aria-live="off"
+            className="flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium bg-[var(--surface-card)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-secondary)] shadow-theme-control w-full sm:w-auto whitespace-nowrap select-none cursor-default tabular-nums"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-black dark:text-[var(--accent-primary)]' : 'text-neutral-600 dark:text-neutral-500'}`} />
-            <span>Refresh Live Data</span>
-          </button>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[var(--accent-primary)]' : 'text-[var(--ink-muted)]'}`} />
+            <span>{loading ? 'Refreshing...' : `Live sync in ${countdown}s`}</span>
+          </div>
           {user?.role === 'admin' && (
             <Link
               to="/subscriptions"
-              className="flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition w-full sm:w-auto"
             >
               <PlusCircle className="w-4 h-4" />
               <span>New Subscription</span>
