@@ -7,11 +7,17 @@ import {
 } from '../services/api';
 import notify from '../services/notify';
 import { CreditCard, Plus, Clock } from 'lucide-react';
+import SortableHeader from '../components/SortableHeader';
+import SegmentedTabs from '../components/SegmentedTabs';
+import { SkeletonCardGrid, SkeletonTableRows } from '../components/Skeleton';
+import { useSort } from '../utils/useSort';
 
 export default function PaymentsPage() {
   const [payments, setPayments] = useState([]);
   const [outstandingInvoices, setOutstandingInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('outstanding');
+  const [searchTerm, setSearchTerm] = useState('');
   const user = getCurrentUser();
 
   // Record Payment Modal State
@@ -78,40 +84,70 @@ export default function PaymentsPage() {
     }
   };
 
+  const filteredPayments = payments.filter((p) => {
+    if (!searchTerm.trim()) return true;
+    const needle = searchTerm.toLowerCase();
+    return (
+      `pay-${p.id}`.includes(needle) ||
+      `inv-#${p.invoice_id}`.includes(needle) ||
+      String(p.method || '').toLowerCase().includes(needle) ||
+      String(p.payment_date || '').toLowerCase().includes(needle) ||
+      String(p.reference || '').toLowerCase().includes(needle)
+    );
+  });
+  const { sortedItems: sortedPayments, sortKey: paySortKey, sortDir: paySortDir, toggleSort: togglePaySort } = useSort(filteredPayments, 'id', 'desc');
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-5 md:h-[calc(100vh-4rem-49px)] md:overflow-hidden">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">Payments & Ledger</h1>
+          <h1 className="font-display text-3xl sm:text-[34px] font-semibold text-[var(--ink-primary)] tracking-tight leading-tight">Payments & Ledger</h1>
           <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
             Settlement records with strict positive amount validation and invoice linking
           </p>
         </div>
-        {user?.role !== 'customer' && (
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Record Payment</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {user?.role !== 'customer' && (
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Record Payment</span>
+            </button>
+          )}
+          <SegmentedTabs
+            ariaLabel="Payments view switch"
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            tabs={[
+              { id: 'outstanding', label: `Outstanding (${outstandingInvoices.length})`, icon: Clock },
+              { id: 'history', label: `Payments Log (${payments.length})`, icon: CreditCard },
+            ]}
+          />
+        </div>
       </div>
 
       {/* Outstanding Invoices Section */}
-      <div className="space-y-4">
-        <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-          <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-          <span>Outstanding Invoices Awaiting Settlement ({outstandingInvoices.length})</span>
-        </h2>
+      {activeTab === 'outstanding' && (
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        <div className="shrink-0 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+            <span>Outstanding Invoices Awaiting Settlement ({outstandingInvoices.length})</span>
+          </h2>
+        </div>
 
-        {outstandingInvoices.length === 0 ? (
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        {loading && outstandingInvoices.length === 0 ? (
+          <SkeletonCardGrid count={3} colsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" />
+        ) : outstandingInvoices.length === 0 ? (
           <div className="p-6 bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] rounded-[var(--radius-inner)] text-center text-sm text-neutral-600 dark:text-neutral-500 transition-colors">
             No outstanding confirmed invoices. All accounts are settled!
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-2">
             {outstandingInvoices.map((inv) => (
               <div 
                 key={inv.id} 
@@ -134,7 +170,7 @@ export default function PaymentsPage() {
                       setPaymentAmount(inv.total);
                       setShowModal(true);
                     }}
-                    className="w-full sm:w-auto min-h-[44px] flex items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-wider btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
+                    className="w-full sm:w-auto min-h-[44px] flex items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-wider btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition"
                   >
                     Pay Invoice
                   </button>
@@ -143,26 +179,46 @@ export default function PaymentsPage() {
             ))}
           </div>
         )}
+        </div>
       </div>
+      )}
 
       {/* Payment History Section */}
-      <div className="space-y-4 pt-4">
-        <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-          <CreditCard className="w-5 h-5 text-black dark:text-[var(--accent-primary)]" />
-          <span>Historical Payments Log</span>
-        </h2>
+      {activeTab === 'history' && (
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-black dark:text-[var(--accent-primary)]" />
+            <span>Historical Payments Log</span>
+          </h2>
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search invoice, method, or date..."
+            aria-label="Search payments"
+            className="input-theme max-w-xs h-9"
+          />
+        </div>
 
         {/* Structured Div Grid for md (>= 768px) and lg (>= 1280px) */}
-        <div className="hidden md:block bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
-          <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
-            <div className="col-span-2">ID</div>
-            <div className="col-span-3">Applied Invoice</div>
-            <div className="col-span-2">Method</div>
-            <div className="col-span-2">Date</div>
-            <div className="col-span-3 text-right">Settled Amount</div>
+        <div className="hidden md:flex md:flex-col flex-1 min-h-0 bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
+          <div className="shrink-0 grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
+            <div className="col-span-2"><SortableHeader label="ID" columnKey="id" sortKey={paySortKey} sortDir={paySortDir} onSort={togglePaySort} /></div>
+            <div className="col-span-3"><SortableHeader label="Applied Invoice" columnKey="invoice_id" sortKey={paySortKey} sortDir={paySortDir} onSort={togglePaySort} /></div>
+            <div className="col-span-2"><SortableHeader label="Method" columnKey="method" sortKey={paySortKey} sortDir={paySortDir} onSort={togglePaySort} /></div>
+            <div className="col-span-2"><SortableHeader label="Date" columnKey="payment_date" sortKey={paySortKey} sortDir={paySortDir} onSort={togglePaySort} /></div>
+            <div className="col-span-3 text-right"><SortableHeader label="Settled Amount" columnKey="amount" sortKey={paySortKey} sortDir={paySortDir} onSort={togglePaySort} align="right" /></div>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {payments.map((p) => (
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            {loading && payments.length === 0 ? (
+              <SkeletonTableRows rows={5} cols={5} />
+            ) : sortedPayments.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-[var(--ink-secondary)]">
+                No matching payments found.
+              </div>
+            ) : (
+            sortedPayments.map((p) => (
               <div key={p.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition">
                 <div className="col-span-2 font-mono text-xs text-neutral-500 dark:text-neutral-600">PAY-{p.id}</div>
                 <div className="col-span-3 font-semibold text-black dark:text-neutral-100">INV-#{p.invoice_id}</div>
@@ -176,13 +232,13 @@ export default function PaymentsPage() {
                   ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
               </div>
-            ))}
+            )))}
           </div>
         </div>
 
         {/* Card View below md (< 768px, phone base & sm) */}
-        <div className="md:hidden space-y-3">
-          {payments.map((p) => (
+        <div className="md:hidden space-y-3 overflow-y-auto">
+          {sortedPayments.map((p) => (
             <div key={p.id} className="bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control flex justify-between items-center transition-colors">
               <div className="min-w-0">
                 <div className="font-semibold text-sm text-[var(--ink-primary)]">INV-#{p.invoice_id}</div>
@@ -197,6 +253,7 @@ export default function PaymentsPage() {
           ))}
         </div>
       </div>
+      )}
 
       {/* Record Payment Modal (Single column mobile, two column md+) */}
       {showModal && (
@@ -288,13 +345,13 @@ export default function PaymentsPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-inner)] transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-pill)] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition"
                 >
                   Confirm Payment
                 </button>
