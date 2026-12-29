@@ -11,6 +11,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import create_tables
 from backend.app.core.tracing import configure_logging, current_trace_id, new_trace_id, trace_id_var
 from backend.app.services.scheduler_service import start_scheduler, stop_scheduler
+from backend.app.services.voice.adapters import close_http_client
 from backend.app.routes import (
     health, auth, products, plans, subscriptions, invoices, payments,
     dashboard, discounts, quotation_templates, variants, agent, audit, voice,
@@ -31,6 +32,7 @@ async def lifespan(application: FastAPI):
         logger.info("Starting automated billing scheduler...")
         start_scheduler()
     yield
+    await close_http_client()
     if settings.ENABLE_SCHEDULER:
         logger.info("Stopping automated billing scheduler...")
         stop_scheduler()
