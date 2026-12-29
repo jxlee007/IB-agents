@@ -111,14 +111,16 @@ async def test_ws_agent_want_audio_false_skips_tts():
         await voice_agent_ws(ws)
 
     mock_tts.assert_not_awaited()
-    ws.send_json.assert_awaited_once()
+    assert ws.send_json.await_count == 2
+    assert ws.send_json.await_args_list[0].args[0]["type"] == "transcript"
+    assert ws.send_json.await_args_list[1].args[0]["type"] == "turn"
     payload = ws.send_json.call_args.args[0]
     assert payload["type"] == "turn"
     assert payload["session_id"] == 42
     assert payload["audio_base64"] is None
     assert payload["spoken_reply"] == "I found 2 active plans on screen."
     assert payload["providers"]["tts"] is None
-    fake_db.close.assert_called_once()
+    assert fake_db.close.call_count == 2
 
 
 def test_spoken_summary_truncates_to_budget():
