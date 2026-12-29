@@ -12,6 +12,42 @@ const BASE_URL = '';
 // Pure runtime in-memory state — completely purged on browser tab close/hard navigation
 let inMemoryAccessToken = null;
 let currentUser = null;
+let refreshInFlight = null;
+
+const NO_REFRESH_ENDPOINTS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+]);
+
+async function silentRefreshToken() {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        const result = await res.json().catch(() => null);
+        const token = result?.data?.access_token;
+        const user = result?.data?.user;
+        if (res.ok && token) {
+          setAuthToken(token, user);
+          return token;
+        }
+        clearAuth();
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
 
 export function setAuthToken(token, user = null) {
   inMemoryAccessToken = token;
@@ -34,13 +70,15 @@ export function clearAuth() {
 }
 
 /**
- * Standard HTTP request wrapper with credentials & Bearer auth injection
+ * Standard HTTP request wrapper with credentials, Bearer auth injection,
+ * and automatic single-flight silent 401 -> /api/auth/refresh -> retry.
  */
 export async function apiRequest(endpoint, options = {}) {
+  const { _isRetry = false, ...fetchOptions } = options;
   const headers = {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
-    ...options.headers,
+    ...fetchOptions.headers,
   };
 
   if (inMemoryAccessToken) {
@@ -48,13 +86,26 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   const config = {
-    ...options,
+    ...fetchOptions,
     headers,
     credentials: 'include', // Automatically passes httpOnly cookies across requests
   };
 
   try {
     const response = await fetch(`${BASE_URL}${endpoint}`, config);
+
+    // Silent refresh & single retry on 401 (skip auth endpoints & already-retried requests)
+    if (
+      response.status === 401 &&
+      !_isRetry &&
+      !NO_REFRESH_ENDPOINTS.has(endpoint.split('?')[0])
+    ) {
+      const freshToken = await silentRefreshToken();
+      if (freshToken) {
+        return await apiRequest(endpoint, { ...fetchOptions, _isRetry: true });
+      }
+    }
+
     const result = await response.json().catch(() => null);
 
     if (!response.ok) {
