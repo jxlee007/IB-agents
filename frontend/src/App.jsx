@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from './components/Navbar';
+import CustomerSidebar from './components/CustomerSidebar';
 import { PageSkeleton } from './components/Skeleton';
 import { restoreSession, getCurrentUser } from './services/api';
 import notify from './services/notify';
@@ -90,10 +91,20 @@ export default function App() {
     setCurrentUser(null);
   };
 
+  const isCustomer = currentUser?.role === 'customer';
+
   return (
     <BrowserRouter>
-      <div className="min-h-screen flex flex-col font-sans bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-        <Navbar user={currentUser} onLogout={handleLogout} />
+      <div
+        className={`font-sans bg-[var(--bg-canvas)] text-[var(--ink-primary)] ${
+          isCustomer ? 'h-screen flex overflow-hidden' : 'min-h-screen flex flex-col'
+        }`}
+      >
+        {isCustomer ? (
+          <CustomerSidebar user={currentUser} onLogout={handleLogout} />
+        ) : (
+          <Navbar user={currentUser} onLogout={handleLogout} />
+        )}
         <ToastContainer
           position={isMdUp ? 'bottom-left' : 'bottom-center'}
           theme={isDark ? 'dark' : 'light'}
@@ -101,7 +112,11 @@ export default function App() {
           closeOnClick
           pauseOnHover
         />
-        <main className="flex-1 w-full max-w-full overflow-x-hidden">
+        <main
+          className={`flex-1 min-w-0 w-full overflow-x-hidden ${
+            isCustomer ? 'h-screen overflow-y-auto' : 'max-w-full'
+          }`}
+        >
           {sessionHydrated ? (
             <Suspense fallback={<PageSkeleton />}>
             <Routes>
@@ -152,7 +167,9 @@ export default function App() {
                 path="/subscriptions"
                 element={
                   <ProtectedRoute user={currentUser}>
-                    <SubscriptionsPage />
+                    <div className={isCustomer ? 'pt-14 md:h-screen md:overflow-hidden flex flex-col' : ''}>
+                      <SubscriptionsPage />
+                    </div>
                   </ProtectedRoute>
                 }
               />
@@ -160,7 +177,9 @@ export default function App() {
                 path="/invoices"
                 element={
                   <ProtectedRoute user={currentUser}>
-                    <InvoicesPage />
+                    <div className={isCustomer ? 'pt-14 md:h-screen md:overflow-hidden flex flex-col' : ''}>
+                      <InvoicesPage />
+                    </div>
                   </ProtectedRoute>
                 }
               />
@@ -207,9 +226,11 @@ export default function App() {
             <PageSkeleton />
           )}
         </main>
-        <footer className="bg-[var(--surface-card)] border-t border-[var(--border-subtle)] py-3.5 px-4 text-center text-xs font-medium text-[var(--ink-muted)] transition-colors">
-          IB Agents · Subscription &amp; Billing Platform · Local PostgreSQL
-        </footer>
+        {!isCustomer && (
+          <footer className="bg-[var(--surface-card)] border-t border-[var(--border-subtle)] py-3.5 px-4 text-center text-xs font-medium text-[var(--ink-muted)] transition-colors">
+            IB Agents · Subscription &amp; Billing Platform · Local PostgreSQL
+          </footer>
+        )}
       </div>
     </BrowserRouter>
   );
