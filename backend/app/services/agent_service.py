@@ -19,16 +19,17 @@ from backend.app.services.agent_tools import (
 )
 
 logger = logging.getLogger(__name__)
+_genai_client = None
 
 MAX_HISTORY_TURNS = 8
 MAX_SPOKEN_CHARS = 160
 
 SYSTEM_PROMPT = (
     "You are IB Sales Agent for IB Agents. Be warm, brief, and consultative.\n"
-    "Flow: 1) If needs are unclear, ask 1-2 short questions first (use case, seats, region IN/US/EU, monthly/yearly)—don't dump the catalog. "
-    "2) Pitch only 1-2 best-fit plans from tool results. "
-    "3) Use quote tool totals verbatim; never invent prices or math. End with one next step.\n"
-    'Return JSON only: {"spoken":"1-2 plain sentences, <=130 chars for TTS","visual":"brief markdown"}.'
+    "Flow: 1) If goal, seats, or period are unclear, ask 1-2 short questions before pitching. "
+    "2) When multiple plans match, pitch only 1-2 best fits (keep full lists in visual only). "
+    "3) Use quote tool totals verbatim; never invent prices. End with one next step.\n"
+    'Return JSON only: {"spoken":"Headline only, 1-2 plain sentences, <=130 chars—NEVER read lists aloud; state count/region and refer to screen","visual":"brief scannable markdown"}.'
 )
 
 
@@ -122,23 +123,141 @@ def _build_sliding_window(session_id: int, db: Session, limit: int = MAX_HISTORY
     return [{"role": r.role, "content": r.content[:400]} for r in rows]
 
 
-def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, str, list[dict]]:
-    """Deterministic local router used both as context gatherer and fallback when GOOGLE_API_KEY is unset."""
+def _extract_seats(low: str) -> Optional[int]:
+    m = re.search(r"\b(\d{1,3})\s*(?:seat|seats|user|users|unit|units|member|members|people|qty)\b", low)
+    if m and int(m.group(1)) > 0:
+        return int(m.group(1))
+    # Bare number answer (e.g. "5" or "10")
+    if re.fullmatch(r"\s*(\d{1,3})\s*", low):
+        val = int(low.strip())
+        if val > 0:
+            return val
+    return None
+
+
+def _extract_sales_slots(history: list[dict[str, str]], message: str) -> dict:
+    """Zero-token deterministic slot extractor merging past user turns with current message."""
+    slots: dict = {"goal": None, "region": None, "period": None, "seats": None}
+    user_texts = [h["content"] for h in history if h.get("role") == "user"] + [message]
+    for txt in user_texts:
+        low = (txt or "").lower()
+        goal = _extract_product_hint(low)
+        if goal:
+            slots["goal"] = goal
+        region = _extract_region(low)
+        if region:
+            slots["region"] = region
+        period = _extract_period(low)
+        if period:
+            slots["period"] = period
+        seats = _extract_seats(low)
+        if seats is not None:
+            slots["seats"] = seats
+    return slots
+
+
+def _next_slot_question(slots: dict) -> tuple[Optional[str], str, str]:
+    """Return (next_missing_slot, spoken_question, visual_question) for guided discovery."""
+    region_label = {"IN": "India", "US": "the US", "EU": "Europe"}.get(slots.get("region"), "")
+    prefix = f"Got it — {region_label}. " if region_label else ""
+    if not slots.get("goal"):
+        return (
+            "goal",
+            f"{prefix}Which goal matters most: billing, analytics, audit, or metering?",
+            "Which goal matters most: **billing**, **analytics**, **audit**, or **metering**?",
+        )
+    if not slots.get("region"):
+        return (
+            "region",
+            f"Great, {slots['goal']}. Which region are you in: India, US, or EU?",
+            "Which region are you in: **India (IN)**, **US**, or **EU**?",
+        )
+    if not slots.get("period"):
+        return (
+            "period",
+            f"{slots['goal'].title()} for {region_label or slots['region']} — monthly or yearly?",
+            "Do you prefer **monthly** or **yearly** billing?",
+        )
+    if slots.get("seats") is None:
+        return (
+            "seats",
+            "Almost there — roughly how many seats do you need?",
+            "Roughly how many **seats** do you need? (Reply with a number, e.g. `5`.)",
+        )
+    return (None, "", "")
+
+
+def _format_slots_hint(slots: dict, next_slot: Optional[str]) -> str:
+    compact = {k: (v if v is not None else "?") for k, v in slots.items()}
+    return f"Slots: {json.dumps(compact)} | Ask next: {next_slot or 'READY_TO_QUOTE'}"
+
+
+def _format_quote_reply(q_res: dict) -> tuple[str, str]:
+    lines = [
+        f"Quote for **{q_res['plan_name']}** (qty {q_res['quantity']}{', ' + q_res['region'] if q_res['region'] else ''}):",
+        f"- Base price: ₹{q_res['base_price']:,.2f}",
+    ]
+    if q_res["price_delta"]:
+        lines.append(f"- Region delta ({q_res['variant_sku']}): +₹{q_res['price_delta']:,.2f}")
+    lines.append(f"- Subtotal: ₹{q_res['subtotal']:,.2f}")
+    if q_res.get("discount_code"):
+        lines.append(f"- Discount ({q_res['discount_code']}): −₹{q_res['discount_amount']:,.2f}")
+    elif q_res.get("discount_note"):
+        lines.append(f"- Discount note: {q_res['discount_note']}")
+    lines.append(f"- Tax ({q_res['tax_rate']:.0f}%): ₹{q_res['tax_amount']:,.2f}")
+    lines.append(f"- **Total: ₹{q_res['total']:,.2f}**")
+    lines.append("\nHave a promo code like **SAVE20**? Share it and I'll recalculate your quote.")
+    spoken = (
+        f"{q_res['plan_name']} for {q_res['quantity']} comes to ₹{q_res['total']:,.0f} with tax. "
+        "Have a promo code to apply?"
+    )
+    return "\n".join(lines), spoken
+
+
+def _run_rule_based_tools(
+    message: str,
+    user: User,
+    db: Session,
+    history: Optional[list[dict[str, str]]] = None,
+) -> tuple[str, str, list[dict], str]:
+    """Deterministic local router with 4-slot guided sales discovery."""
     low = message.lower()
     tool_calls: list[dict] = []
     parts: list[str] = []
     spoken_parts: list[str] = []
 
-    region = _extract_region(low)
-    billing_period = _extract_period(low)
-    product_hint = _extract_product_hint(low)
+    slots = _extract_sales_slots(history or [], message)
+    next_slot, next_spoken, next_visual = _next_slot_question(slots)
+    slots_hint = _format_slots_hint(slots, next_slot)
+
+    region = _extract_region(low) or slots["region"]
+    billing_period = _extract_period(low) or slots["period"]
+    product_hint = _extract_product_hint(low) or slots["goal"]
     code_match = re.search(r"\b(?:discount|promo|code|coupon)\s+([A-Za-z0-9_-]{3,24})", message, re.IGNORECASE)
     discount_code = code_match.group(1).upper() if code_match else None
     wants_quote = any(k in low for k in ("quote", "total", "estimate", "cost", "how much", "with code", "with promo"))
+    wants_catalog = any(k in low for k in ("plan", "product", "catalog", "price", "tier", "compare"))
+    wants_subs = any(k in low for k in ("subscription", "sub ", "subs", "my sub"))
+    wants_invoices = bool(re.search(r"\b(?:invoice|invoices|bill|bills|due|overdue|owe)\b", low))
+    wants_discount = bool(code_match or any(k in low for k in ("discount", "promo", "coupon")))
 
-    if wants_quote and (product_hint or region or discount_code or billing_period):
-        qty_match = re.search(r"\b(\d{1,3})\s*(?:seat|seats|user|users|unit|units|qty)?\b", low)
-        quantity = int(qty_match.group(1)) if qty_match and int(qty_match.group(1)) > 0 else 1
+    # Detect if current turn is answering one of the guided discovery slots
+    is_slot_answer = bool(
+        not (wants_subs or wants_invoices or wants_discount)
+        and (
+            _extract_product_hint(low)
+            or _extract_region(low)
+            or _extract_period(low)
+            or _extract_seats(low) is not None
+        )
+    )
+
+    # All 4 slots filled (or explicit quote request with enough context) -> compute exact DB quote
+    all_slots_ready = next_slot is None
+    if (wants_quote and (product_hint or region or discount_code or billing_period)) or (
+        all_slots_ready and is_slot_answer and not wants_subs and not wants_invoices
+    ):
+        quantity = slots["seats"] or 1
         q_res = tool_calculate_quote(
             db,
             product_query=product_hint or "billing",
@@ -155,28 +274,14 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
                     "data": q_res,
                 }
             )
-            lines = [
-                f"Quote for **{q_res['plan_name']}** (qty {q_res['quantity']}{', ' + q_res['region'] if q_res['region'] else ''}):",
-                f"- Base price: ₹{q_res['base_price']:,.2f}",
-            ]
-            if q_res["price_delta"]:
-                lines.append(f"- Region delta ({q_res['variant_sku']}): +₹{q_res['price_delta']:,.2f}")
-            lines.append(f"- Subtotal: ₹{q_res['subtotal']:,.2f}")
-            if q_res["applied_discount"] if "applied_discount" in q_res else q_res.get("discount_code"):
-                lines.append(f"- Discount ({q_res['discount_code']}): −₹{q_res['discount_amount']:,.2f}")
-            elif q_res.get("discount_note"):
-                lines.append(f"- Discount note: {q_res['discount_note']}")
-            lines.append(f"- Tax ({q_res['tax_rate']:.0f}%): ₹{q_res['tax_amount']:,.2f}")
-            lines.append(f"- **Total: ₹{q_res['total']:,.2f}**")
-            parts.append("\n".join(lines))
-            spoken_parts.append(
-                f"{q_res['plan_name']} comes to ₹{q_res['total']:,.0f} including tax. I've put the full breakdown on screen."
-            )
+            q_visual, q_spoken = _format_quote_reply(q_res)
+            parts.append(q_visual)
+            spoken_parts.append(q_spoken)
         else:
             parts.append(q_res.get("reason", "Could not calculate quote."))
             spoken_parts.append("I couldn't match a plan for that quote. Try naming a product like IB Billing Core.")
 
-    if any(k in low for k in ("plan", "product", "catalog", "price", "tier", "compare")) and not (wants_quote and tool_calls):
+    if (wants_catalog or (is_slot_answer and next_slot is not None)) and not tool_calls and not wants_subs and not wants_invoices and not wants_discount:
         data = tool_list_catalog(db, product_query=product_hint, billing_period=billing_period, region=region)
         tool_calls.append(
             {
@@ -186,17 +291,25 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
             }
         )
         if data["plans"]:
-            lines = [f"- {p['name']} ({p['billing_period']}): ₹{p['price']:,.2f} — {p['product_name']}" for p in data["plans"][:8]]
-            parts.append("Available plans:\n" + "\n".join(lines))
-            first = data["plans"][0]
-            spoken_parts.append(
-                f"I found {len(data['plans'])} active plans, starting with {first['name']} at ₹{first['price']:,.0f}. Full list is on screen."
-            )
+            region_label = {"IN": "India", "US": "US", "EU": "EU"}.get(region, "")
+            scope = f" for {region_label}" if region_label else ""
+            count = len(data["plans"])
+            lines = [f"- **{p['name']}** ({p['billing_period']}): ₹{p['price']:,.2f}" for p in data["plans"][:8]]
+            heading = f"I found **{count} matching plans{scope}** (showing top {len(lines)}):"
+            if next_slot:
+                parts.append(heading + "\n" + "\n".join(lines) + f"\n\n**Next step:** {next_visual}")
+                spoken_parts.append(f"I found {count} plans{scope} on screen. {next_spoken}")
+            else:
+                parts.append(heading + "\n" + "\n".join(lines) + "\n\nWant an exact quote for one of these?")
+                spoken_parts.append(f"I found {count} matching plans{scope} on screen. Want an exact quote?")
+        elif next_slot:
+            parts.append(f"Got it! Let's narrow down the best option.\n\n{next_visual}")
+            spoken_parts.append(next_spoken)
         else:
             parts.append("No active plans matched that filter.")
             spoken_parts.append("No active plans matched that filter.")
 
-    if any(k in low for k in ("subscription", "sub ", "subs", "my sub")):
+    if wants_subs:
         subs = tool_list_subscriptions(user, db)
         tool_calls.append({"tool_name": "list_subscriptions", "summary": f"{len(subs)} subscriptions", "data": subs})
         if subs:
@@ -207,7 +320,7 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
             parts.append("No subscriptions found for your account.")
             spoken_parts.append("You don't have any subscriptions yet.")
 
-    if re.search(r"\b(?:invoice|invoices|bill|bills|due|overdue|owe)\b", low):
+    if wants_invoices:
         invoices = tool_list_invoices(user, db)
         tool_calls.append({"tool_name": "list_invoices", "summary": f"{len(invoices)} invoices", "data": invoices})
         if invoices:
@@ -218,9 +331,7 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
             parts.append("No invoices found for your account.")
             spoken_parts.append("No invoices found for your account.")
 
-    if (code_match or any(k in low for k in ("discount", "promo", "coupon"))) and not any(
-        tc["tool_name"] == "calculate_quote" for tc in tool_calls
-    ):
+    if wants_discount and not any(tc["tool_name"] == "calculate_quote" for tc in tool_calls):
         if code_match:
             res = tool_validate_discount(discount_code, db)
             tool_calls.append({"tool_name": "validate_discount", "summary": f"Checked {res['code']}", "data": res})
@@ -234,23 +345,23 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
                 parts.append(f"Code {res['code']} is not valid: {res.get('reason')}")
                 spoken_parts.append(f"Sorry, code {res['code']} is not valid.")
         else:
-            parts.append("Share a promo code (for example: `check discount SAVE20`) and I'll validate it against live database rules.")
+            parts.append("Share a promo code (for example: check discount SAVE20) and I'll validate it against live database rules.")
             spoken_parts.append("Share a promo code like SAVE20 and I'll validate it for you.")
 
     if not parts:
-        parts.append(
-            "I'd love to recommend the best plan for you! To keep it short:\n"
-            "- What are you looking for (**billing**, **analytics**, **audit**, or **metering**)?\n"
-            "- Roughly how many **seats**, which **region** (`IN` / `US` / `EU`), and **monthly** or **yearly**?\n\n"
-            "Or ask directly for **my subscriptions**, **my invoices**, or a **promo code** check."
-        )
-        spoken_parts.append(
-            "Tell me your goal, team size, and region, and I'll recommend the best plan for you."
-        )
+        if next_slot:
+            parts.append(
+                f"I'd love to recommend the best plan for you! To keep it short:\n\n{next_visual}\n\n"
+                "Or ask directly for **my subscriptions**, **my invoices**, or a **promo code** check."
+            )
+            spoken_parts.append(next_spoken)
+        else:
+            parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
+            spoken_parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
 
     visual_reply = "\n\n".join(parts)
     spoken_reply = " ".join(spoken_parts[:1]) if spoken_parts else _make_spoken_summary(visual_reply)
-    return visual_reply, spoken_reply, tool_calls
+    return visual_reply, spoken_reply, tool_calls, slots_hint
 
 
 def _try_gemini_reply(
@@ -259,6 +370,7 @@ def _try_gemini_reply(
     tool_calls: list[dict],
     fallback_visual: str,
     fallback_spoken: str,
+    slots_hint: str = "",
 ) -> tuple[str, str, str]:
     """Optionally polish/answer with Gemini using sliding window + JSON spoken/visual split."""
     if not settings.GOOGLE_API_KEY:
@@ -268,23 +380,46 @@ def _try_gemini_reply(
         from google import genai  # type: ignore
         from google.genai import types  # type: ignore
 
-        client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+        global _genai_client
+        if _genai_client is None:
+            _genai_client = genai.Client(api_key=settings.GOOGLE_API_KEY)
         context = json.dumps(tool_calls, default=str)[:5000]
         history_text = json.dumps(history[-MAX_HISTORY_TURNS:], default=str)[:2500]
         prompt = (
+            f"{slots_hint}\n"
             f"Recent conversation (last {MAX_HISTORY_TURNS} turns): {history_text}\n"
             f"User message: {message}\n"
             f"Verified database tool results (JSON): {context}\n\n"
             'Return ONLY valid JSON: {"spoken": "...", "visual": "..."}'
         )
-        response = client.models.generate_content(
+        cfg_kwargs = {
+            "system_instruction": SYSTEM_PROMPT,
+            "response_mime_type": "application/json",
+            "temperature": 0.3,
+            "max_output_tokens": 2048,
+            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
+        }
+
+        response = _genai_client.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=prompt,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+            config=types.GenerateContentConfig(**cfg_kwargs),
         )
-        raw = (getattr(response, "text", None) or "").strip()
+        raw = ""
+        try:
+            candidates = getattr(response, "candidates", None) or []
+            if candidates and getattr(candidates[0], "content", None):
+                parts = getattr(candidates[0].content, "parts", None) or []
+                non_thought = [
+                    p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", False)
+                ]
+                raw = "".join(non_thought).strip()
+        except Exception:
+            raw = ""
+        if not raw:
+            raw = (getattr(response, "text", None) or "").strip()
+
         if raw:
-            # Strip optional markdown code fences
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
             try:
                 parsed = json.loads(cleaned)
@@ -292,8 +427,10 @@ def _try_gemini_reply(
                 spoken = str(parsed.get("spoken") or "").strip()
                 if visual:
                     return visual, _make_spoken_summary(spoken or visual, fallback_spoken), "gemini"
-            except Exception:
-                return raw, _make_spoken_summary(raw, fallback_spoken), "gemini"
+            except Exception as parse_exc:
+                logger.warning("Gemini JSON parse failed, using local fallback: %s", parse_exc)
+                # Never leak raw JSON or model thought fragments into the chat UI
+                return fallback_visual, fallback_spoken, "local-tools"
     except Exception as exc:
         logger.warning("Gemini call skipped, using local tool reply: %s", exc)
 
@@ -345,10 +482,12 @@ def chat_with_agent(
 
     with trace_span("agent.chat", user_id=user.id, role=user.role, session_id=session.id):
         with trace_span("agent.tools", session_id=session.id):
-            fallback_visual, fallback_spoken, tool_calls = _run_rule_based_tools(message, user, db)
+            fallback_visual, fallback_spoken, tool_calls, slots_hint = _run_rule_based_tools(
+                message, user, db, history=history
+            )
         with trace_span("agent.llm", session_id=session.id, tool_count=len(tool_calls)):
             reply_text, spoken_reply, mode = _try_gemini_reply(
-                message, history, tool_calls, fallback_visual, fallback_spoken
+                message, history, tool_calls, fallback_visual, fallback_spoken, slots_hint=slots_hint
             )
 
     for tc in tool_calls:
