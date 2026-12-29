@@ -9,7 +9,9 @@ import {
 } from '../services/api';
 import notify from '../services/notify';
 import { SkeletonTableRows } from '../components/Skeleton';
-import { Receipt, Plus, AlertCircle, Filter, ChevronDown, ChevronUp } from 'lucide-react';
+import SortableHeader from '../components/SortableHeader';
+import { useSort } from '../utils/useSort';
+import { Receipt, Plus, AlertCircle, Filter, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState([]);
@@ -115,28 +117,35 @@ export default function InvoicesPage() {
       paid: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     };
     return (
-      <span className={`px-2.5 py-0.5 rounded-[var(--radius-inner)] text-xs font-semibold uppercase border-2 tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
+      <span className={`px-2.5 py-0.5 rounded-[var(--radius-pill)] text-xs font-semibold uppercase border-2 tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
         {status}
       </span>
     );
   };
 
   const statuses = ['', 'draft', 'confirmed', 'paid'];
+  const { sortedItems: sortedInvoices, sortKey: invSortKey, sortDir: invSortDir, toggleSort: toggleInvSort } = useSort(invoices, 'id', 'desc');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-5 ${
+      isCustomer ? 'md:flex-1 md:min-h-0 md:overflow-hidden' : 'md:h-[calc(100vh-4rem-49px)] md:overflow-hidden'
+    }`}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">Recurring Invoices</h1>
-          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
-            Period billing generation with automated tax calculations and double-billing defense
+          <h1 className="font-display text-3xl sm:text-[34px] font-semibold text-[var(--ink-primary)] tracking-tight leading-tight">
+            {isCustomer ? 'My Invoices' : 'Recurring Invoices'}
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1">
+            {isCustomer
+              ? 'View your invoices, billing periods, and payment status'
+              : 'Period billing generation with automated tax calculations and double-billing defense'}
           </p>
         </div>
         {user?.role !== 'customer' && (
           <button
             onClick={() => setShowGenerateModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Generate Period Invoice</span>
@@ -145,7 +154,7 @@ export default function InvoicesPage() {
       </div>
 
       {/* Filter Disclosure (< md collapsible, md+ inline) */}
-      <div className="space-y-2">
+      <div className="shrink-0 space-y-2">
         <div className="md:hidden flex flex-col gap-2">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
@@ -169,11 +178,11 @@ export default function InvoicesPage() {
                   setOverdueOnly(false);
                   setFiltersOpen(false);
                 }}
-                className={`px-3.5 py-2 min-h-[44px] rounded-[var(--radius-inner)] text-xs font-semibold uppercase tracking-wider transition ${
+                className={
                   !overdueOnly && statusFilter === st
-                    ? 'btn-theme-primary shadow-theme-control'
-                    : 'bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1a1a1a]'
-                }`}
+                    ? 'btn-theme-primary h-8 px-3.5 text-xs capitalize'
+                    : 'btn-theme-secondary h-8 px-3.5 text-xs capitalize'
+                }
               >
                 {st || 'All'}
               </button>
@@ -182,10 +191,10 @@ export default function InvoicesPage() {
 
           <button
             onClick={() => setOverdueOnly(!overdueOnly)}
-            className={`flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-[var(--radius-inner)] text-xs font-semibold uppercase tracking-wider transition border-2 ${
+            className={`flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-[var(--radius-pill)] text-xs font-semibold transition border ${
               overdueOnly
                 ? 'bg-rose-600 text-white border-rose-600'
-                : 'bg-[var(--surface-card)] border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                : 'bg-[var(--surface-card)] border-rose-300 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
             }`}
           >
             <AlertCircle className="w-4 h-4" />
@@ -195,50 +204,54 @@ export default function InvoicesPage() {
       </div>
 
       {/* Structured Div Grid for md (>= 768px) and lg (>= 1280px) */}
-      <div className="hidden md:block bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
-        <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
-          <div className="col-span-2">Invoice #</div>
-          <div className="col-span-2">Billing Period</div>
-          <div className="col-span-2">Net & Tax</div>
-          <div className="col-span-2 text-right">Total Amount</div>
-          <div className="col-span-1">Due Date</div>
-          <div className="col-span-1">Status</div>
-          <div className="col-span-2 text-right">Transitions</div>
+      <div className={`hidden md:flex md:flex-col flex-1 min-h-0 bg-[var(--surface-card)] rounded-[var(--radius-inner)] ${
+        isCustomer ? 'border border-[var(--border-subtle)] shadow-theme-card' : 'border-2 border-[var(--border-subtle)] shadow-theme-control'
+      } overflow-hidden transition-colors`}>
+        <div className={`shrink-0 grid grid-cols-7 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] ${
+          isCustomer ? 'border-b border-[var(--border-subtle)]' : 'border-b-2 border-[var(--border-subtle)]'
+        } text-xs font-semibold uppercase text-[var(--ink-muted)]`}>
+          <div><SortableHeader label="Invoice #" columnKey="id" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} /></div>
+          <div><SortableHeader label="Period" columnKey="billing_period_key" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} /></div>
+          <div><SortableHeader label="Net & Tax" columnKey="subtotal" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} /></div>
+          <div className="text-right"><SortableHeader label="Total" columnKey="total" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} align="right" /></div>
+          <div className="text-center"><SortableHeader label="Due" columnKey="due_date" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} align="center" /></div>
+          <div className="text-center"><SortableHeader label="Status" columnKey="status" sortKey={invSortKey} sortDir={invSortDir} onSort={toggleInvSort} align="center" /></div>
+          <div className="text-right">{isCustomer ? 'Actions' : 'Transitions'}</div>
         </div>
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
           {loading ? (
             <SkeletonTableRows rows={4} cols={6} />
-          ) : invoices.length === 0 ? (
+          ) : sortedInvoices.length === 0 ? (
             <div className="px-5 py-10 text-center text-sm text-[var(--ink-secondary)]">
               No {overdueOnly ? 'overdue ' : statusFilter ? `${statusFilter} ` : ''}invoices found.
             </div>
           ) : (
-          invoices.map((inv) => {
+          sortedInvoices.map((inv) => {
             const linkedFlag = myFlags.find((f) => f.entity_type === 'invoice' && f.entity_id === inv.id && f.resolution_reason);
             return (
             <div
               key={inv.id}
               onClick={() => isCustomer && setPreviewInvoice(inv)}
-              className={`grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition ${
+              className={`grid grid-cols-7 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition ${
                 isCustomer ? 'cursor-pointer' : ''
               }`}
             >
-              <div className="col-span-2 font-bold font-mono text-xs text-[var(--ink-primary)]">INV-{inv.id}</div>
-              <div className="col-span-2 font-medium text-neutral-800 dark:text-neutral-100">
+              <div className="font-bold font-mono text-xs text-[var(--ink-primary)]">INV-{inv.id}</div>
+              <div className="font-medium text-neutral-800 dark:text-neutral-100">
                 <span className="px-2 py-0.5 rounded-[var(--radius-inner)] bg-[var(--surface-empty)] text-xs font-mono">
                   {inv.billing_period_key}
                 </span>
               </div>
-              <div className="col-span-2 text-xs text-neutral-600 dark:text-neutral-500">
+              <div className="text-xs text-neutral-600 dark:text-neutral-500">
                 <div>Net: ₹{Number(inv.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
                 <div>Tax: ₹{Number(inv.tax_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
               </div>
-              <div className="col-span-2 text-right font-extrabold text-[var(--ink-primary)] text-base">
+              <div className="text-right font-extrabold text-[var(--ink-primary)] text-base tabular-nums">
                 ₹{Number(inv.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
-              <div className="col-span-1 text-xs text-neutral-700 dark:text-neutral-500 whitespace-nowrap">{inv.due_date || 'N/A'}</div>
-              <div className="col-span-1">{statusBadge(inv.status)}</div>
-              <div className="col-span-2 text-right" onClick={(e) => e.stopPropagation()}>
+              <div className="text-center text-xs text-neutral-700 dark:text-neutral-500 whitespace-nowrap tabular-nums">{inv.due_date || 'N/A'}</div>
+              <div className="text-center">{statusBadge(inv.status)}</div>
+              <div className="text-right" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-end gap-1.5 flex-wrap">
                   {isCustomer ? (
                     <>
@@ -262,7 +275,7 @@ export default function InvoicesPage() {
                       {inv.status === 'draft' && (
                         <button
                           onClick={() => handleStatusChange(inv.id, 'confirmed')}
-                          className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
+                          className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-pill)] transition"
                         >
                           Confirm
                         </button>
@@ -270,10 +283,19 @@ export default function InvoicesPage() {
                       {inv.status === 'confirmed' && (
                         <button
                           onClick={() => handleStatusChange(inv.id, 'paid')}
-                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
+                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-pill)] transition"
                         >
                           Mark Paid
                         </button>
+                      )}
+                      {inv.status === 'paid' && (
+                        <span
+                          title="Transaction completed"
+                          aria-label="Transaction completed"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--radius-pill)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-empty)] transition cursor-default"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                        </span>
                       )}
                     </>
                   )}
@@ -287,8 +309,21 @@ export default function InvoicesPage() {
 
       {/* Card View below md (< 768px, phone base & sm) with Full-Width Action Buttons */}
       <div className="md:hidden space-y-3">
-        {invoices.map((inv) => (
-          <div key={inv.id} className="bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control space-y-3 transition-colors">
+        {loading ? (
+          <div className="bg-[var(--surface-card)] p-6 rounded-[var(--radius-inner)] border border-[var(--border-subtle)] text-center text-sm text-[var(--ink-muted)]">
+            Loading invoices...
+          </div>
+        ) : sortedInvoices.length === 0 ? (
+          <div className="bg-[var(--surface-card)] p-6 rounded-[var(--radius-inner)] border border-[var(--border-subtle)] text-center text-sm text-[var(--ink-secondary)]">
+            No {overdueOnly ? 'overdue ' : statusFilter ? `${statusFilter} ` : ''}invoices found.
+          </div>
+        ) : (
+        sortedInvoices.map((inv) => {
+          const linkedFlag = myFlags.find((f) => f.entity_type === 'invoice' && f.entity_id === inv.id && f.resolution_reason);
+          return (
+          <div key={inv.id} className={`bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] ${
+            isCustomer ? 'border border-[var(--border-subtle)] shadow-theme-card' : 'border-2 border-[var(--border-subtle)] shadow-theme-control'
+          } space-y-3 transition-colors`}>
             <div className="flex justify-between items-start gap-2">
               <div>
                 <span className="font-mono font-bold text-xs text-[var(--ink-primary)]">INV-{inv.id}</span>
@@ -315,18 +350,28 @@ export default function InvoicesPage() {
             {(isCustomer || inv.status === 'draft' || inv.status === 'confirmed') && (
               <div className="pt-2 border-t-2 border-black/20 dark:border-[#2e2e2e] flex flex-col gap-2">
                 {isCustomer ? (
-                  <button
-                    onClick={() => setPreviewInvoice(inv)}
-                    className="btn-theme-secondary w-full min-h-[44px]"
-                  >
-                    View Invoice Preview
-                  </button>
+                  <>
+                    {linkedFlag && (
+                      <button
+                        onClick={() => setResolutionFlag(linkedFlag)}
+                        className="btn-theme-sage w-full min-h-[44px]"
+                      >
+                        View Resolution Note
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setPreviewInvoice(inv)}
+                      className="btn-theme-secondary w-full min-h-[44px]"
+                    >
+                      View Invoice Preview
+                    </button>
+                  </>
                 ) : (
                   <>
                     {inv.status === 'draft' && (
                       <button
                         onClick={() => handleStatusChange(inv.id, 'confirmed')}
-                        className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
+                        className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-pill)] transition"
                       >
                         Confirm Invoice
                       </button>
@@ -334,7 +379,7 @@ export default function InvoicesPage() {
                     {inv.status === 'confirmed' && (
                       <button
                         onClick={() => handleStatusChange(inv.id, 'paid')}
-                        className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
+                        className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-pill)] transition"
                       >
                         Mark Paid & Reconciled
                       </button>
@@ -344,7 +389,8 @@ export default function InvoicesPage() {
               </div>
             )}
           </div>
-        ))}
+          );
+        }))}
       </div>
 
       {/* Generate Invoice Modal (Single column mobile, two column md+) */}
@@ -406,13 +452,13 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => setShowGenerateModal(false)}
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-inner)] transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-pill)] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition"
                 >
                   Generate Invoice
                 </button>
