@@ -9,6 +9,8 @@ import {
 } from '../services/api';
 import notify from '../services/notify';
 import { SkeletonTableRows } from '../components/Skeleton';
+import SortableHeader from '../components/SortableHeader';
+import { useSort } from '../utils/useSort';
 import { Repeat, Plus, Filter, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function SubscriptionsPage() {
@@ -114,28 +116,35 @@ export default function SubscriptionsPage() {
       closed: 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     };
     return (
-      <span className={`px-2.5 py-0.5 rounded-[var(--radius-inner)] text-xs font-semibold uppercase border-2 tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
+      <span className={`px-2.5 py-0.5 rounded-[var(--radius-pill)] text-xs font-semibold uppercase border-2 tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
         {status}
       </span>
     );
   };
 
   const statuses = ['', 'draft', 'quotation', 'confirmed', 'active', 'closed'];
+  const { sortedItems: sortedSubscriptions, sortKey: subSortKey, sortDir: subSortDir, toggleSort: toggleSubSort } = useSort(subscriptions, 'id', 'desc');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-5 ${
+      isCustomer ? 'md:flex-1 md:min-h-0 md:overflow-hidden' : 'md:h-[calc(100vh-4rem-49px)] md:overflow-hidden'
+    }`}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">Subscriptions</h1>
-          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
-            Strict State Machine: Draft → Quotation → Confirmed → Active → Closed
+          <h1 className="font-display text-3xl sm:text-[34px] font-semibold text-[var(--ink-primary)] tracking-tight leading-tight">
+            {isCustomer ? 'My Subscriptions' : 'Subscriptions'}
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1">
+            {isCustomer
+              ? 'View and manage your active and past subscriptions'
+              : 'Strict State Machine: Draft → Quotation → Confirmed → Active → Closed'}
           </p>
         </div>
         {user?.role !== 'customer' && (
           <button
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>New Subscription</span>
@@ -144,7 +153,7 @@ export default function SubscriptionsPage() {
       </div>
 
       {/* Filter Disclosure (< md collapsible, md+ inline) */}
-      <div className="space-y-2">
+      <div className="shrink-0 space-y-2">
         <div className="md:hidden">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
@@ -166,11 +175,11 @@ export default function SubscriptionsPage() {
                 setStatusFilter(st);
                 setFiltersOpen(false);
               }}
-              className={`px-3.5 py-2 min-h-[44px] rounded-[var(--radius-inner)] text-xs font-semibold uppercase tracking-wider transition ${
+              className={
                 statusFilter === st
-                  ? 'btn-theme-primary shadow-theme-control'
-                  : 'bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1a1a1a]'
-              }`}
+                  ? 'btn-theme-primary h-8 px-3.5 text-xs capitalize'
+                  : 'btn-theme-secondary h-8 px-3.5 text-xs capitalize'
+              }
             >
               {st ? st : 'All Statuses'}
             </button>
@@ -179,23 +188,27 @@ export default function SubscriptionsPage() {
       </div>
 
       {/* Structured Div Grid for md (>= 768px) and lg (>= 1280px) */}
-      <div className="hidden md:block bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
-        <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
-          <div className="col-span-2">Number</div>
-          <div className="col-span-3">Customer / Terms</div>
-          <div className="col-span-2">Start Date</div>
-          <div className="col-span-2">Lifecycle State</div>
-          <div className="col-span-3 text-right">Allowed Transitions</div>
+      <div className={`hidden md:flex md:flex-col flex-1 min-h-0 bg-[var(--surface-card)] rounded-[var(--radius-inner)] ${
+        isCustomer ? 'border border-[var(--border-subtle)] shadow-theme-card' : 'border-2 border-[var(--border-subtle)] shadow-theme-control'
+      } overflow-hidden transition-colors`}>
+        <div className={`shrink-0 grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] ${
+          isCustomer ? 'border-b border-[var(--border-subtle)]' : 'border-b-2 border-[var(--border-subtle)]'
+        } text-xs font-semibold uppercase text-[var(--ink-muted)]`}>
+          <div className="col-span-2"><SortableHeader label="Number" columnKey="number" sortKey={subSortKey} sortDir={subSortDir} onSort={toggleSubSort} /></div>
+          <div className="col-span-3"><SortableHeader label="Customer" columnKey="customer_id" sortKey={subSortKey} sortDir={subSortDir} onSort={toggleSubSort} /></div>
+          <div className="col-span-2"><SortableHeader label="Start Date" columnKey="start_date" sortKey={subSortKey} sortDir={subSortDir} onSort={toggleSubSort} /></div>
+          <div className="col-span-2"><SortableHeader label="Lifecycle State" columnKey="status" sortKey={subSortKey} sortDir={subSortDir} onSort={toggleSubSort} /></div>
+          <div className="col-span-3 text-right">{isCustomer ? 'Actions' : 'Allowed Transitions'}</div>
         </div>
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
           {loading ? (
             <SkeletonTableRows rows={4} cols={5} />
-          ) : subscriptions.length === 0 ? (
+          ) : sortedSubscriptions.length === 0 ? (
             <div className="px-5 py-10 text-center text-sm text-[var(--ink-secondary)]">
               No {statusFilter ? `${statusFilter} ` : ''}subscriptions found.
             </div>
           ) : (
-          subscriptions.map((sub) => (
+          sortedSubscriptions.map((sub) => (
             <div key={sub.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition">
               <div className="col-span-2 font-bold text-[var(--ink-primary)] font-mono text-xs break-all">
                 {sub.number}
@@ -222,7 +235,7 @@ export default function SubscriptionsPage() {
                       {sub.status === 'draft' && (
                         <button
                           onClick={() => handleStatusTransition(sub.id, 'quotation')}
-                          className="px-2.5 py-1 text-xs font-medium bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-inner)] transition"
+                          className="px-2.5 py-1 text-xs font-medium bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-pill)] transition"
                         >
                           Send Quotation
                         </button>
@@ -230,7 +243,7 @@ export default function SubscriptionsPage() {
                       {sub.status === 'quotation' && (
                         <button
                           onClick={() => handleStatusTransition(sub.id, 'confirmed')}
-                          className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
+                          className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-pill)] transition"
                         >
                           Confirm
                         </button>
@@ -238,7 +251,7 @@ export default function SubscriptionsPage() {
                       {sub.status === 'confirmed' && (
                         <button
                           onClick={() => handleStatusTransition(sub.id, 'active')}
-                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
+                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-pill)] transition"
                         >
                           Activate
                         </button>
@@ -246,7 +259,7 @@ export default function SubscriptionsPage() {
                       {sub.status !== 'closed' && (
                         <button
                           onClick={() => handleStatusTransition(sub.id, 'closed')}
-                          className="px-2 py-1 text-xs font-medium text-neutral-600 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-[var(--radius-inner)] transition"
+                          className="px-2 py-1 text-xs font-medium text-neutral-600 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-[var(--radius-pill)] transition"
                         >
                           Close
                         </button>
@@ -262,8 +275,19 @@ export default function SubscriptionsPage() {
 
       {/* Card View below md (< 768px, phone base & sm) with Full-Width Action Buttons */}
       <div className="md:hidden space-y-3">
-        {subscriptions.map((sub) => (
-          <div key={sub.id} className="bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control space-y-3 transition-colors">
+        {loading ? (
+          <div className="bg-[var(--surface-card)] p-6 rounded-[var(--radius-inner)] border border-[var(--border-subtle)] text-center text-sm text-[var(--ink-muted)]">
+            Loading subscriptions...
+          </div>
+        ) : sortedSubscriptions.length === 0 ? (
+          <div className="bg-[var(--surface-card)] p-6 rounded-[var(--radius-inner)] border border-[var(--border-subtle)] text-center text-sm text-[var(--ink-secondary)]">
+            No {statusFilter ? `${statusFilter} ` : ''}subscriptions found.
+          </div>
+        ) : (
+        sortedSubscriptions.map((sub) => (
+          <div key={sub.id} className={`bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] ${
+            isCustomer ? 'border border-[var(--border-subtle)] shadow-theme-card' : 'border-2 border-[var(--border-subtle)] shadow-theme-control'
+          } space-y-3 transition-colors`}>
             <div className="flex justify-between items-start gap-2">
               <span className="font-mono font-bold text-xs text-[var(--ink-primary)] break-all">
                 {sub.number}
@@ -291,7 +315,7 @@ export default function SubscriptionsPage() {
                   {sub.status === 'draft' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'quotation')}
-                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-inner)] transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-pill)] transition"
                     >
                       Send Quotation
                     </button>
@@ -299,7 +323,7 @@ export default function SubscriptionsPage() {
                   {sub.status === 'quotation' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'confirmed')}
-                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-pill)] transition"
                     >
                       Confirm Quotation
                     </button>
@@ -307,7 +331,7 @@ export default function SubscriptionsPage() {
                   {sub.status === 'confirmed' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'active')}
-                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-pill)] transition"
                     >
                       Activate Subscription
                     </button>
@@ -315,7 +339,7 @@ export default function SubscriptionsPage() {
                   {sub.status !== 'closed' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'closed')}
-                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/30 border-2 border-rose-200 dark:border-rose-900/60 rounded-[var(--radius-inner)] hover:bg-rose-100 transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/30 border-2 border-rose-200 dark:border-rose-900/60 rounded-[var(--radius-pill)] hover:bg-rose-100 transition"
                     >
                       Close Subscription
                     </button>
@@ -324,7 +348,7 @@ export default function SubscriptionsPage() {
               )}
             </div>
           </div>
-        ))}
+        )))}
       </div>
 
       {/* Create Modal (Single column mobile, two column md+) */}
@@ -436,13 +460,13 @@ export default function SubscriptionsPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-inner)] transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-pill)] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-pill)] shadow-theme-control transition"
                 >
                   Create Subscription
                 </button>
