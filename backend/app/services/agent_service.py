@@ -24,12 +24,11 @@ MAX_HISTORY_TURNS = 8
 MAX_SPOKEN_CHARS = 160
 
 SYSTEM_PROMPT = (
-    "You are IB Sales Agent, a concise, helpful billing and subscription sales assistant. "
-    "Always ground prices, plans, variants, invoices, subscriptions, quotes, and discounts strictly in tool results. "
-    "Never invent prices or calculate totals yourself — use the quote tool figures verbatim. "
-    "Respond as JSON with two keys: "
-    '"spoken" (1-2 short sentences, max 140 chars, plain text, natural for voice playback) '
-    'and "visual" (concise markdown reply with details/bullets for the chat screen).'
+    "You are IB Sales Agent for IB Agents. Be warm, brief, and consultative.\n"
+    "Flow: 1) If needs are unclear, ask 1-2 short questions first (use case, seats, region IN/US/EU, monthly/yearly)—don't dump the catalog. "
+    "2) Pitch only 1-2 best-fit plans from tool results. "
+    "3) Use quote tool totals verbatim; never invent prices or math. End with one next step.\n"
+    'Return JSON only: {"spoken":"1-2 plain sentences, <=130 chars for TTS","visual":"brief markdown"}.'
 )
 
 
@@ -240,14 +239,14 @@ def _run_rule_based_tools(message: str, user: User, db: Session) -> tuple[str, s
 
     if not parts:
         parts.append(
-            "I'm IB Sales Agent. Try asking me to:\n"
-            "- **List plans** or **compare tiers**\n"
-            "- **Quote IB Billing Core yearly US discount SAVE20**\n"
-            "- **Show my subscriptions**\n"
-            "- **Show my invoices**\n"
-            "- **Check discount SAVE20**"
+            "I'd love to recommend the best plan for you! To keep it short:\n"
+            "- What are you looking for (**billing**, **analytics**, **audit**, or **metering**)?\n"
+            "- Roughly how many **seats**, which **region** (`IN` / `US` / `EU`), and **monthly** or **yearly**?\n\n"
+            "Or ask directly for **my subscriptions**, **my invoices**, or a **promo code** check."
         )
-        spoken_parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
+        spoken_parts.append(
+            "Tell me your goal, team size, and region, and I'll recommend the best plan for you."
+        )
 
     visual_reply = "\n\n".join(parts)
     spoken_reply = " ".join(spoken_parts[:1]) if spoken_parts else _make_spoken_summary(visual_reply)

@@ -66,7 +66,7 @@ async def _sarvam_tts(text: str) -> str:
             json={
                 "inputs": [text],
                 "target_language_code": "en-IN",
-                "model": "bulbul:v2",
+                "model": "bulbul:v3",
             },
         )
         res.raise_for_status()
