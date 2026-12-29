@@ -196,7 +196,7 @@ export default function AuditFlagsPage() {
   } = useSort(filteredRows, null, "asc");
 
   return (
-    <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 flex flex-col gap-5 md:h-[calc(100vh-4rem-49px)] md:overflow-hidden">
+    <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 flex flex-col gap-5 md:h-[calc(100vh-4rem)] md:overflow-hidden">
       {/* Header + 2-Tab Switcher */}
       <div
         className="shrink-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5"
