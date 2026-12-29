@@ -53,16 +53,20 @@ def login_user(payload: LoginRequest, db: Session) -> User:
     return user
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    """FastAPI dependency — decode JWT and return the authenticated user."""
-    token = credentials.credentials
+def verify_access_token_and_user(token: str, db: Session) -> User:
+    """Verify a Bearer/WS JWT is a valid access token for an active user with matching token_version."""
     try:
         payload = decode_token(token)
+        if payload.get("type") != "access":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token type.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         user_id: int = int(payload.get("sub"))
         token_version = payload.get("tv")
+    except HTTPException:
+        raise
     except (JWTError, TypeError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -72,13 +76,27 @@ def get_current_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found.")
-    if token_version is not None and token_version != getattr(user, "token_version", 1):
+    if user.is_active != "Y":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is inactive.",
+        )
+    expected_tv = getattr(user, "token_version", 1)
+    if token_version is None or token_version != expected_tv:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has been revoked due to credential change. Please login again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """FastAPI dependency — decode JWT and return the authenticated active user."""
+    return verify_access_token_and_user(credentials.credentials, db)
 
 
 def require_roles(*roles: str):

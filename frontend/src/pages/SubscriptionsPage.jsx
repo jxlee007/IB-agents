@@ -8,6 +8,7 @@ import {
   getCurrentUser 
 } from '../services/api';
 import notify from '../services/notify';
+import { SkeletonTableRows } from '../components/Skeleton';
 import { Repeat, Plus, Filter, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function SubscriptionsPage() {
@@ -18,6 +19,7 @@ export default function SubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const user = getCurrentUser();
+  const isCustomer = user?.role === 'customer';
 
   // Create Subscription Form State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -105,14 +107,14 @@ export default function SubscriptionsPage() {
 
   const statusBadge = (status) => {
     const styles = {
-      draft: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+      draft: 'bg-[var(--surface-empty)] text-neutral-800 dark:text-neutral-300 border-[var(--border-control)]',
       quotation: 'bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800',
       confirmed: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800',
       active: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
       closed: 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     };
     return (
-      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
+      <span className={`px-2.5 py-0.5 rounded-[var(--radius-inner)] text-xs font-semibold uppercase border-2 tracking-wider shrink-0 ${styles[status] || styles.draft}`}>
         {status}
       </span>
     );
@@ -123,17 +125,17 @@ export default function SubscriptionsPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Subscriptions</h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">Subscriptions</h1>
+          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
             Strict State Machine: Draft → Quotation → Confirmed → Active → Closed
           </p>
         </div>
         {user?.role !== 'customer' && (
           <button
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>New Subscription</span>
@@ -146,10 +148,10 @@ export default function SubscriptionsPage() {
         <div className="md:hidden">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
-            className="w-full flex items-center justify-between px-4 py-2.5 min-h-[44px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 shadow-xs"
+            className="w-full flex items-center justify-between px-4 py-2.5 min-h-[44px] bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] rounded-[var(--radius-inner)] text-sm font-medium text-neutral-800 dark:text-neutral-100 shadow-theme-control"
           >
             <span className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <Filter className="w-4 h-4 text-black dark:text-[var(--accent-primary)]" />
               <span>Filter: {statusFilter ? statusFilter.toUpperCase() : 'ALL STATUSES'}</span>
             </span>
             {filtersOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -164,10 +166,10 @@ export default function SubscriptionsPage() {
                 setStatusFilter(st);
                 setFiltersOpen(false);
               }}
-              className={`px-3.5 py-2 min-h-[44px] rounded-lg text-xs font-semibold uppercase tracking-wider transition ${
+              className={`px-3.5 py-2 min-h-[44px] rounded-[var(--radius-inner)] text-xs font-semibold uppercase tracking-wider transition ${
                 statusFilter === st
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'btn-theme-primary shadow-theme-control'
+                  : 'bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1a1a1a]'
               }`}
             >
               {st ? st : 'All Statuses'}
@@ -177,8 +179,8 @@ export default function SubscriptionsPage() {
       </div>
 
       {/* Structured Div Grid for md (>= 768px) and lg (>= 1280px) */}
-      <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden transition-colors">
-        <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+      <div className="hidden md:block bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
+        <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
           <div className="col-span-2">Number</div>
           <div className="col-span-3">Customer / Terms</div>
           <div className="col-span-2">Start Date</div>
@@ -186,23 +188,110 @@ export default function SubscriptionsPage() {
           <div className="col-span-3 text-right">Allowed Transitions</div>
         </div>
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {subscriptions.map((sub) => (
-            <div key={sub.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
-              <div className="col-span-2 font-bold text-slate-900 dark:text-white font-mono text-xs truncate">
+          {loading ? (
+            <SkeletonTableRows rows={4} cols={5} />
+          ) : subscriptions.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-[var(--ink-secondary)]">
+              No {statusFilter ? `${statusFilter} ` : ''}subscriptions found.
+            </div>
+          ) : (
+          subscriptions.map((sub) => (
+            <div key={sub.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition">
+              <div className="col-span-2 font-bold text-[var(--ink-primary)] font-mono text-xs break-all">
                 {sub.number}
               </div>
               <div className="col-span-3">
-                <div className="text-slate-900 dark:text-white font-medium text-sm">Customer #{sub.customer_id}</div>
-                <div className="text-xs text-slate-400 dark:text-slate-500">{sub.payment_terms || 'Standard'}</div>
+                <div className="text-[var(--ink-primary)] font-medium text-sm">Customer #{sub.customer_id}</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-600">{sub.payment_terms || 'Standard'}</div>
               </div>
-              <div className="col-span-2 text-xs text-slate-600 dark:text-slate-400">{sub.start_date}</div>
+              <div className="col-span-2 text-xs text-neutral-700 dark:text-neutral-500">{sub.start_date}</div>
               <div className="col-span-2">{statusBadge(sub.status)}</div>
               <div className="col-span-3 text-right">
                 <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  {isCustomer ? (
+                    sub.status !== 'closed' && (
+                      <button
+                        onClick={() => notify.info(`Cancellation requested for ${sub.number} (demo mode).`)}
+                        className="btn-theme-danger h-8 px-3 text-xs"
+                      >
+                        Cancel
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      {sub.status === 'draft' && (
+                        <button
+                          onClick={() => handleStatusTransition(sub.id, 'quotation')}
+                          className="px-2.5 py-1 text-xs font-medium bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-inner)] transition"
+                        >
+                          Send Quotation
+                        </button>
+                      )}
+                      {sub.status === 'quotation' && (
+                        <button
+                          onClick={() => handleStatusTransition(sub.id, 'confirmed')}
+                          className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
+                        >
+                          Confirm
+                        </button>
+                      )}
+                      {sub.status === 'confirmed' && (
+                        <button
+                          onClick={() => handleStatusTransition(sub.id, 'active')}
+                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
+                        >
+                          Activate
+                        </button>
+                      )}
+                      {sub.status !== 'closed' && (
+                        <button
+                          onClick={() => handleStatusTransition(sub.id, 'closed')}
+                          className="px-2 py-1 text-xs font-medium text-neutral-600 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-[var(--radius-inner)] transition"
+                        >
+                          Close
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )))}
+        </div>
+      </div>
+
+      {/* Card View below md (< 768px, phone base & sm) with Full-Width Action Buttons */}
+      <div className="md:hidden space-y-3">
+        {subscriptions.map((sub) => (
+          <div key={sub.id} className="bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control space-y-3 transition-colors">
+            <div className="flex justify-between items-start gap-2">
+              <span className="font-mono font-bold text-xs text-[var(--ink-primary)] break-all">
+                {sub.number}
+              </span>
+              {statusBadge(sub.status)}
+            </div>
+            <div className="text-xs text-neutral-600 dark:text-neutral-500 space-y-0.5">
+              <div>Customer #{sub.customer_id} • Terms: {sub.payment_terms || 'Standard'}</div>
+              <div>Starts: {sub.start_date}</div>
+            </div>
+
+            {/* Actions as Full-Width Buttons (min 44px touch target) */}
+            <div className="pt-2 border-t-2 border-black/20 dark:border-[#2e2e2e] flex flex-col gap-2">
+              {isCustomer ? (
+                sub.status !== 'closed' && (
+                  <button
+                    onClick={() => notify.info(`Cancellation requested for ${sub.number} (demo mode).`)}
+                    className="btn-theme-danger w-full min-h-[44px]"
+                  >
+                    Cancel Subscription
+                  </button>
+                )
+              ) : (
+                <>
                   {sub.status === 'draft' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'quotation')}
-                      className="px-2.5 py-1 text-xs font-medium bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800 rounded-md transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-2 border-sky-200 dark:border-sky-800 rounded-[var(--radius-inner)] transition"
                     >
                       Send Quotation
                     </button>
@@ -210,82 +299,28 @@ export default function SubscriptionsPage() {
                   {sub.status === 'quotation' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'confirmed')}
-                      className="px-2.5 py-1 text-xs font-medium bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-md transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-2 border-amber-200 dark:border-amber-800 rounded-[var(--radius-inner)] transition"
                     >
-                      Confirm
+                      Confirm Quotation
                     </button>
                   )}
                   {sub.status === 'confirmed' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'active')}
-                      className="px-2.5 py-1 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-md transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-2 border-emerald-200 dark:border-emerald-800 rounded-[var(--radius-inner)] transition"
                     >
-                      Activate
+                      Activate Subscription
                     </button>
                   )}
                   {sub.status !== 'closed' && (
                     <button
                       onClick={() => handleStatusTransition(sub.id, 'closed')}
-                      className="px-2 py-1 text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition"
+                      className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/30 border-2 border-rose-200 dark:border-rose-900/60 rounded-[var(--radius-inner)] hover:bg-rose-100 transition"
                     >
-                      Close
+                      Close Subscription
                     </button>
                   )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Card View below md (< 768px, phone base & sm) with Full-Width Action Buttons */}
-      <div className="md:hidden space-y-3">
-        {subscriptions.map((sub) => (
-          <div key={sub.id} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 transition-colors">
-            <div className="flex justify-between items-start gap-2">
-              <span className="font-mono font-bold text-xs text-slate-900 dark:text-white break-all">
-                {sub.number}
-              </span>
-              {statusBadge(sub.status)}
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 space-y-0.5">
-              <div>Customer #{sub.customer_id} • Terms: {sub.payment_terms || 'Standard'}</div>
-              <div>Starts: {sub.start_date}</div>
-            </div>
-
-            {/* Actions as Full-Width Buttons (min 44px touch target) */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
-              {sub.status === 'draft' && (
-                <button
-                  onClick={() => handleStatusTransition(sub.id, 'quotation')}
-                  className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800 rounded-lg transition"
-                >
-                  Send Quotation
-                </button>
-              )}
-              {sub.status === 'quotation' && (
-                <button
-                  onClick={() => handleStatusTransition(sub.id, 'confirmed')}
-                  className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-lg transition"
-                >
-                  Confirm Quotation
-                </button>
-              )}
-              {sub.status === 'confirmed' && (
-                <button
-                  onClick={() => handleStatusTransition(sub.id, 'active')}
-                  className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg transition"
-                >
-                  Activate Subscription
-                </button>
-              )}
-              {sub.status !== 'closed' && (
-                <button
-                  onClick={() => handleStatusTransition(sub.id, 'closed')}
-                  className="w-full min-h-[44px] flex items-center justify-center px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-lg hover:bg-rose-100 transition"
-                >
-                  Close Subscription
-                </button>
+                </>
               )}
             </div>
           </div>
@@ -294,18 +329,18 @@ export default function SubscriptionsPage() {
 
       {/* Create Modal (Single column mobile, two column md+) */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 my-auto space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Create Subscription (Draft)</h3>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--surface-card)] rounded-[var(--radius-inner)] max-w-lg w-full p-5 sm:p-6 shadow-theme-card border-2 border-[var(--border-subtle)] my-auto space-y-4">
+            <h3 className="text-lg font-bold text-[var(--ink-primary)]">Create Subscription (Draft)</h3>
             <form onSubmit={handleCreateSubscription} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                   Select Plan
                 </label>
                 <select
                   value={selectedPlanId}
                   onChange={(e) => setSelectedPlanId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] font-medium"
                 >
                   {plans.map((pl) => (
                     <option key={pl.id} value={pl.id}>
@@ -317,7 +352,7 @@ export default function SubscriptionsPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                  <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                     Start Date
                   </label>
                   <input
@@ -325,28 +360,28 @@ export default function SubscriptionsPage() {
                     required
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                  <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                     Payment Terms
                   </label>
                   <input
                     type="text"
                     value={paymentTerms}
                     onChange={(e) => setPaymentTerms(e.target.value)}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                   />
                 </div>
               </div>
 
-              <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl space-y-3">
-                <div className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase">
+              <div className="p-3.5 bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] space-y-3">
+                <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 uppercase">
                   Subscription Line Item
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Product</label>
+                  <label className="block text-xs text-neutral-700 dark:text-neutral-500 mb-1">Product</label>
                   <select
                     value={selectedProductId}
                     onChange={(e) => {
@@ -354,7 +389,7 @@ export default function SubscriptionsPage() {
                       const p = products.find((x) => x.id === parseInt(e.target.value));
                       if (p) setLineUnitPrice(p.sales_price);
                     }}
-                    className="w-full px-3.5 py-2 min-h-[44px] text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    className="w-full px-3.5 py-2 min-h-[44px] text-sm bg-[var(--surface-card)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -365,49 +400,49 @@ export default function SubscriptionsPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Qty</label>
+                    <label className="block text-xs text-neutral-700 dark:text-neutral-500 mb-1">Qty</label>
                     <input
                       type="number"
                       min="1"
                       value={lineQuantity}
                       onChange={(e) => setLineQuantity(e.target.value)}
-                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-[var(--surface-card)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Price (₹)</label>
+                    <label className="block text-xs text-neutral-700 dark:text-neutral-500 mb-1">Price (₹)</label>
                     <input
                       type="number"
                       step="0.01"
                       value={lineUnitPrice}
                       onChange={(e) => setLineUnitPrice(e.target.value)}
-                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-[var(--surface-card)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Tax (%)</label>
+                    <label className="block text-xs text-neutral-700 dark:text-neutral-500 mb-1">Tax (%)</label>
                     <input
                       type="number"
                       step="0.1"
                       value={lineTaxRate}
                       onChange={(e) => setLineTaxRate(e.target.value)}
-                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                      className="w-full px-3 py-2 min-h-[44px] text-sm bg-[var(--surface-card)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t-2 border-black/20 dark:border-[#2e2e2e]">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-inner)] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
                 >
                   Create Subscription
                 </button>

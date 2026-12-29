@@ -138,8 +138,8 @@ def test_customer_cannot_read_another_customers_invoice_returns_403(client, admi
     other_customer = User(email="other_cust@test.com", hashed_password=hash_password("Sec@12345"), full_name="Other Cust", role="customer")
     db_session.add(other_customer)
     db_session.commit()
-    other_token = create_access_token({"sub": str(other_customer.id), "role": "customer"})
-    owner_token = create_access_token({"sub": str(owner_id), "role": "customer"})
+    other_token = create_access_token({"sub": str(other_customer.id), "role": "customer", "tv": 1})
+    owner_token = create_access_token({"sub": str(owner_id), "role": "customer", "tv": 1})
 
     # Admin creates invoice for owner
     inv_res = client.post(

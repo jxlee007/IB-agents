@@ -285,3 +285,60 @@ export async function instantiateQuotationTemplate(templateId) {
     method: 'POST',
   });
 }
+
+// ── IB Agent (Selling Agent) ────────────────────────────────────────────────
+export async function getAgentSessions() {
+  return await apiRequest('/api/agent/sessions');
+}
+
+export async function createAgentSession(payload = {}) {
+  return await apiRequest('/api/agent/sessions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAgentMessages(sessionId) {
+  return await apiRequest(`/api/agent/sessions/${sessionId}/messages`);
+}
+
+export async function sendAgentMessage(message, sessionId = null) {
+  return await apiRequest('/api/agent/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, session_id: sessionId }),
+  });
+}
+
+// ── Audit Agent (Maker-Checker, admin/staff) ────────────────────────────────
+export async function getAuditFlags(status = '') {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  return await apiRequest(`/api/audit/flags${query}`);
+}
+
+export async function runAuditScan() {
+  return await apiRequest('/api/audit/run', {
+    method: 'POST',
+  });
+}
+
+export async function updateAuditFlag(id, status, reason = '') {
+  return await apiRequest(`/api/audit/flags/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason: reason || undefined }),
+  });
+}
+
+export async function getMyAuditFlags() {
+  return await apiRequest('/api/audit/my-flags');
+}
+
+// ── Admin-Only Read-Only DB Viewer ──────────────────────────────────────────
+export async function getDbTables() {
+  return await apiRequest('/api/audit/db/tables');
+}
+
+export async function getDbTableRows(tableName, limit = 50, offset = 0) {
+  return await apiRequest(
+    `/api/audit/db/tables/${encodeURIComponent(tableName)}?limit=${limit}&offset=${offset}`
+  );
+}

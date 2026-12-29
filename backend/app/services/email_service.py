@@ -14,16 +14,23 @@ EMAIL_LOG_PATH = LOG_DIR / "email.log"
 
 
 def send_password_reset_email(to_email: str, reset_token: str) -> None:
-    """Dispatches a password reset link to local capture sink or relay."""
-    reset_url = f"http://localhost:5173/reset-password?token={reset_token}"
+    """Dispatches a password reset link without persisting plaintext tokens outside local debug opt-in."""
+    reset_url = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
     timestamp = datetime.now(timezone.utc).isoformat()
-    log_entry = (
-        f"[{timestamp}] RECIPIENT: {to_email} | "
-        f"SUBJECT: Reset Your IB Audit Agent Password | "
-        f"URL: {reset_url}\n"
-    )
+    if settings.DEBUG and settings.LOG_RESET_TOKENS:
+        log_entry = (
+            f"[{timestamp}] RECIPIENT: {to_email} | "
+            f"SUBJECT: Reset your account password on IB Agents platform | "
+            f"URL: {reset_url}\n"
+        )
+    else:
+        log_entry = (
+            f"[{timestamp}] RECIPIENT: {to_email} | "
+            f"SUBJECT: Reset your account password on IB Agents platform | "
+            f"URL: {settings.FRONTEND_URL}/reset-password?token=[REDACTED]\n"
+        )
 
-    # Always log to local email sink for offline evaluation
+    # Always record delivery audit line (token redacted unless DEBUG + LOG_RESET_TOKENS=true)
     with open(EMAIL_LOG_PATH, "a", encoding="utf-8") as f:
         f.write(log_entry)
 
@@ -33,7 +40,7 @@ def send_password_reset_email(to_email: str, reset_token: str) -> None:
             msg = MIMEMultipart()
             msg["From"] = "noreply@ibauditagent.com"
             msg["To"] = to_email
-            msg["Subject"] = "Reset Your IB Audit Agent Password"
+            msg["Subject"] = "Reset your account password on IB Agents platform"
             body = f"Click the link to reset your password:\n\n{reset_url}\n\nValid for 30 minutes."
             msg.attach(MIMEText(body, "plain"))
 

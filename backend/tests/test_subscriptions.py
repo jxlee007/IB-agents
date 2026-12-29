@@ -116,8 +116,8 @@ def test_customer_cannot_read_another_customers_subscription_returns_403(client,
     other_customer = User(email="other_sub_cust@test.com", hashed_password=hash_password("Sec@12345"), full_name="Other Sub Cust", role="customer")
     db_session.add(other_customer)
     db_session.commit()
-    other_token = create_access_token({"sub": str(other_customer.id), "role": "customer"})
-    owner_token = create_access_token({"sub": str(cid), "role": "customer"})
+    other_token = create_access_token({"sub": str(other_customer.id), "role": "customer", "tv": 1})
+    owner_token = create_access_token({"sub": str(cid), "role": "customer", "tv": 1})
 
     # Admin creates subscription for owner
     sub_res = client.post(

@@ -28,7 +28,7 @@ def db_engine():
         cursor.close()
 
     # Import all models so metadata is registered
-    from backend.app.models import user, product, plan, subscription, invoice, payment, discount, password_reset, quotation_template, variant  # noqa: F401
+    from backend.app.models import user, product, plan, subscription, invoice, payment, discount, password_reset, quotation_template, variant, agent, audit  # noqa: F401
     Base.metadata.create_all(bind=engine)
 
     # Database kernel triggers for paid invoice immutability
@@ -64,6 +64,8 @@ def db_session(db_engine):
 
 @pytest.fixture(scope="function")
 def client(db_session):
+    from backend.app.core.rate_limit import reset_rate_limits
+    reset_rate_limits()
     app.dependency_overrides[get_db] = lambda: db_session
     with TestClient(app) as c:
         yield c
@@ -84,7 +86,7 @@ def admin_token(db_session):
     db_session.add(user)
     db_session.commit()
     db_session.refresh(user)
-    return create_access_token({"sub": str(user.id), "role": "admin"})
+    return create_access_token({"sub": str(user.id), "role": "admin", "tv": getattr(user, "token_version", 1)})
 
 
 @pytest.fixture
@@ -101,7 +103,7 @@ def staff_token(db_session):
     db_session.add(user)
     db_session.commit()
     db_session.refresh(user)
-    return create_access_token({"sub": str(user.id), "role": "staff"})
+    return create_access_token({"sub": str(user.id), "role": "staff", "tv": getattr(user, "token_version", 1)})
 
 
 @pytest.fixture
@@ -118,4 +120,4 @@ def customer_token(db_session):
     db_session.add(user)
     db_session.commit()
     db_session.refresh(user)
-    return create_access_token({"sub": str(user.id), "role": "customer"})
+    return create_access_token({"sub": str(user.id), "role": "customer", "tv": getattr(user, "token_version", 1)})

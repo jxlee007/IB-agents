@@ -82,12 +82,22 @@ def run_billing_cycle(db: Session, target_date: Optional[date] = None) -> Dict[s
 
     db.commit()
 
+    # Run Maker-Checker Audit Agent scan after each billing cycle
+    audit_new_flags = 0
+    try:
+        from backend.app.services.audit_service import run_audit_scan
+        audit_summary = run_audit_scan(db, today=target_date)
+        audit_new_flags = audit_summary.get("new_flags_created", 0)
+    except Exception as exc:
+        logger.warning(f"Audit scan skipped after billing cycle: {exc}")
+
     return {
         "target_date": str(target_date),
         "active_processed": len(active_subs),
         "invoices_generated": invoices_generated,
         "paused_skipped": paused_count,
         "closed_expired": closed_expired,
+        "audit_new_flags": audit_new_flags,
     }
 
 

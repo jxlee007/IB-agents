@@ -111,11 +111,11 @@ def render_invoice_pdf(invoice) -> bytes:
 
     header_data = [
         [
-            Paragraph("<b>IB Audit Agent</b>", title_style),
+            Paragraph("<b>IB Agents</b>", title_style),
             Paragraph(f"<b>INVOICE: {inv_number}</b>", ParagraphStyle("InvNum", parent=title_style, alignment=2, fontSize=16, leading=20)),
         ],
         [
-            Paragraph("IB Audit Agent Inc. • 100 Innovation Park, Tech Hub<br/>support@ibauditagent.com • GSTIN: 09AAACB1234F1Z5", subtitle_style),
+            Paragraph("IB Agents Inc. • 100 Innovation Park, Tech Hub<br/>support@invoicebilling.local • GSTIN: 09AAACB1234F1Z5", subtitle_style),
             Paragraph(f"Status: <b>{inv_status}</b><br/>Period: <b>{billing_period}</b><br/>Due: <b>{due_date}</b>", ParagraphStyle("Meta", parent=subtitle_style, alignment=2)),
         ],
         [
@@ -199,8 +199,8 @@ def render_invoice_pdf(invoice) -> bytes:
 
     # 4. Footer notes
     footer_text = Paragraph(
-        "Thank you for choosing IB Audit Agent. Invoices are subject to terms of service.<br/>"
-        "IB Audit Agent Billing & Audit Platform • Powered by PostgreSQL.",
+        "Thank you for choosing IB Agents. Invoices are subject to terms of service.<br/>"
+        "IB Agents Platform • Powered by PostgreSQL.",
         subtitle_style,
     )
     story.append(footer_text)

@@ -1,0 +1,193 @@
+Skip to main contentAccessibility help
+AI Mode
+All
+Visual matches
+
+
+
+
+Here which technologies does have free tier to use and and if they there is not a free tier option which could be the best alternatives from this option for replacement ??
+Most technologies in this voice AI stack offer either an ongoing free tier, open-source self-hosting, or generous one-time startup credits for prototyping.
+1. Breakdown by Stack Layer
+Layer	Technologies Listed	Free Tier / Credit Availability	Best Free / Open-Source Alternative (From List or Ecosystem)
+Telephony, transport	Twilio, SIP, WebRTC	• WebRTC: Completely free open standard.
+• SIP: Free protocol (requires a SIP trunk provider, though).
+• Twilio: No ongoing free tier (offers a one-time ~$15.50 trial credit with verified-number limits).	WebRTC (from list) for browser/app-to-agent audio without phone carrier fees.
+Speech recognition (STT)	Whisper, Deepgram, AssemblyAI	• Whisper: Free (open-source weights to self-host; OpenAI's hosted Whisper API is paid).
+• Deepgram: $200 free credit (no credit card required, does not expire).
+• AssemblyAI: $50 free credit (no credit card required, does not expire).	Whisper (self-hosted via faster-whisper) or Deepgram for hosted free credits.
+Agent intelligence (LLM)	OpenAI, Claude, Gemini	• Gemini: Yes — generous ongoing free API tier via Google AI Studio (Flash & Gemma models, rate-limited).
+• OpenAI: No ongoing free API tier (requires prepaid credits, min $5).
+• Claude: No ongoing free API tier (pay-as-you-go only).	Gemini (from list) for zero-cost API usage, or Groq / OpenRouter for free-tier open-weight models (Llama, Qwen).
+Speech generation (TTS)	ElevenLabs, OpenAI, Cartesia	• ElevenLabs: Yes — 10,000–20,000 free characters/month on the API.
+• Cartesia: Yes — 20,000 free credits/month (~20k characters).
+• OpenAI: No ongoing free API tier (paid per character).	Cartesia (from list, for lowest latency) or Kokoro / Piper (open-source local TTS if you need unlimited free usage).
+Orchestration	LiveKit, Pipecat, Vapi	• Pipecat: 100% free & open-source Python framework.
+• LiveKit: Yes — open-source to self-host, plus a free Cloud Build plan (1,000 agent session mins/mo + 1 free US number).
+• Vapi: No ongoing free tier ($5 one-time starter credit, then $0.05/min + model costs).	LiveKit (for managed cloud free minutes) or Pipecat (for total code control without platform fees).
+Infra, observability	Deployment, logs, traces, alerts, evaluation	Varies by tool, though almost all major observability platforms offer free developer tiers.	Langfuse (open-source/free tier for traces & evals) + Render / Railway / Fly.io (free/trial tiers for deployment).
+1. Breakdown by Stack Layer
+Export to Sheets
+2. Recommended $0/Month Stack (Using Options From Your Image)
+If you want to build and test a complete voice agent right now without paying:
+Transport: WebRTC (avoids Twilio's phone number and per-minute PSTN charges).
+Orchestration: LiveKit (use their free Cloud Build plan for 1,000 free minutes/month, or pair Pipecat with LiveKit's WebRTC rooms).
+Speech-to-Text: Deepgram (your $200 free credit covers ~43,000 minutes of Nova-3 transcription).
+Agent Intelligence: Gemini (use Gemini 3.8 Flash or Flash-Lite on the free tier via Google AI Studio).
+Text-to-Speech: Cartesia or ElevenLabs (both give ~20,000 free characters/month, roughly 20–25 minutes of spoken audio).
+
+
+Cartesia
+ 
++7
+Note: On Gemini's free API tier, Google may use prompt data to improve its products, so avoid sending sensitive user or customer data until you switch to a paid billing tier.
+
+
+Credit for Startups
+ 
++1
+If you share a bit more about your project, I can narrow this down further:
+Channel type (web/mobile app vs. actual phone calls)
+Hosting preference (cloud APIs vs. self-hosting on your own GPU/CPU)
+Expected monthly call minutes
+I can put together a tailored architecture and cost estimate.
+
+
+
+
+
+
+
++10
+
+Cartesia
+Pricing: free plan, TTS, STT, and voice agents | Cartesia
+Cartesia pricing: Free ($0/mo, 20K credits, $1 prepaid agents), Pro ($5/mo, 100K credits, $5 prepaid agents, commercial use, insta...
+
+
+pyai.com
+Vapi vs LiveKit (2026): pricing, features and reviews - PyAI
+A 1,000 minute month runs about $82 to $129. Build $0 with 1,000 agent minutes, Build plan free, no credit card.
+
+
+Edesy
+Twilio Pricing Calculator 2026: Voice and AI Call Costs | Edesy
+Twilio voice costs about $0.013/min for US outbound, $0.0085/min US inbound and $0.0075/min India outbound, plus $1.15/month per n...
+
+So let's say I am creating a demo agent so that could be done in the free tier itself and could be also tested and debug upon ??
+Yes — you can build, test, and debug a complete voice AI demo entirely on free tiers without spending a rupee or even entering a credit card for most of the stack.
+How Your $0 Demo & Debugging Setup Works
+Using the free options from your chart gives you more than enough quota for dozens of test calls and full debugging:
+Audio & Transport (WebRTC via LiveKit):
+What you get: LiveKit's free Build plan gives you 1,000 agent session minutes per month and a built-in Agent Playground web UI.
+Why it helps for demos: You don't need to build a frontend or buy a phone number—just run your Python/Node agent locally on your laptop, connect to LiveKit Cloud, and talk to it directly from your browser.
+Orchestration (LiveKit Agents or Pipecat):
+What you get: Both frameworks run locally on your machine for free and print real-time turn-by-turn latency logs (STT time, LLM time-to-first-token, TTS latency, and user interruptions) right in your terminal.
+Speech-to-Text (Deepgram):
+What you get: $200 in free credits (no credit card required), which covers thousands of minutes of real-time streaming transcription—far more than any demo needs.
+Brain (Gemini via Google AI Studio):
+What you get: Ongoing free API tier for Gemini 2.5 Flash / Flash-Lite (no credit card needed). Just watch the rate limits (RPM) if you fire rapid back-to-back tool calls during heavy testing.
+Voice (Cartesia or ElevenLabs):
+What you get: ~20,000 free characters/month (roughly 20–25 minutes of agent speech).
+Pro tip to save quota while debugging: Keep your agent's system prompt responses short (1–2 sentences) during testing, or switch to a free local voice like Kokoro / Piper while debugging logic, then flip back to Cartesia/ElevenLabs when recording or presenting the final demo.
+Observability & Debugging (LiveKit Cloud + Langfuse):
+What you get: LiveKit's free dashboard includes session recordings, transcripts, and latency traces for your calls. If you want deeper prompt and tool-call debugging, add Langfuse (free tier of 50,000 observations/month).
+One Watch-Out for Testing in India
+Network Latency: Free cloud instances for LiveKit, Deepgram, and Cartesia often default to US/EU servers, which adds ~150–250ms of round-trip network latency from India. Select the closest region (e.g., Singapore/Mumbai where available) in your project settings so your demo feels snappy.
+Would you like:
+A starter folder structure and boilerplate code (using LiveKit + Gemini + Deepgram + Cartesia)
+Tips on testing without speaking into a mic every time (automated text/audio test loops)
+Let me know what use case your demo is for, and I can tailor the setup.
+
+
+
+
+Give me the full structure flow with the tech stack in ascii preview
+Here is the end-to-end architecture and real-time audio flow for your $0 demo voice agent, showing how every layer from your chart connects together:
+How One Turn Flows (Target Latency: ~700ms–1.1s)
+User speaks into the browser mic; WebRTC streams raw audio packets to your local Orchestrator.
+Silero VAD (runs locally on your CPU for free) detects a pause, signaling that you finished speaking.
+Deepgram converts the streamed audio into text and sends back the final transcript.
+Gemini reads the transcript + conversation history, optionally runs a local Python tool, and streams text back token-by-token.
+Cartesia / ElevenLabs converts the first sentence into audio immediately (before Gemini finishes the whole paragraph) and streams it back through LiveKit to your speakers.
+Observability logs every timestamp so you can spot whether a delay came from STT, LLM, TTS, or network routing.
+Would you like:
+Copy-pasteable Python starter code (agent.py + .env template) to run this exact diagram in 5 minutes
+A project folder structure with a mock tool/database so you can demo real actions (like booking an appointment or looking up an order)
+Let me know which language you prefer (Python or Node.js/TypeScript) and I can generate the starter files.
+
+
+
+
+A complete technical breakdown of the AI voice agent engineering concepts covered in the talk:
+
+**Speech-to-Text (STT) & Streaming:**
+
+* **STT Models & Audio Processing:** Audio waveforms are cleaned and split into spectrograms or features for transcription using models such as *Whisper*, *Deepgram Nova*, and *Sarvam* (09:40-10:58).
+* **Batch vs. Streaming Transcription:** Batch mode transcribes after audio ends, whereas streaming processes audio chunks incrementally via acoustic and contextual language models, updating interim guesses until confirming a final transcript (11:08-13:36).
+
+**Text-to-Speech (TTS) & Voice Styling:**
+
+* **Text Normalization:** Converts written notations, abbreviations, currency, and fractions (such as *St.* vs. *Street*, rupees, and *1.5 kg*) into spoken forms before synthesis (13:38-15:58).
+* **Prosody & Voice Control:** Tunes speaking speed, pauses, word emphasis, delivery style, and voice cloning (16:00-16:53).
+
+**Turn-Taking, Interruptions & Latency:**
+
+* **Voice Activity Detection (VAD):** Scores incoming audio chunks against a threshold to separate speech from background noise (17:26-20:03).
+* **Turn Detection & Semantic Turn Detection:** Combines silence timers with semantic and pitch/intonation cues to distinguish mid-thought pauses from completed utterances (20:05-23:12).
+* **Barge-In & Backchannels:** Interruptions stop LLM/TTS generation, flush buffered audio, and sync conversation history to remove unheard output, while brief acknowledgments (*hmm*, *yeah*) are treated as backchannels (23:14-25:54).
+* **Latency, Streaming & Fillers:** Addresses pipeline and tool-call latency through streaming/overlapping stages, progress updates, async handoffs, and human escalation (25:54-30:26).
+
+**Agent Architecture, Context & Tooling:**
+
+* **Pipeline & Multi-Layer Stack:** Connects audio capture, noise reduction, transport protocols (*SIP*, *WebRTC*), **VAD**, turn detection, **STT**, **LLM**, tools/APIs, **TTS**, and playback, with layers spanning transport, orchestration, speech/reasoning models, memory, and observability (30:28-33:12, 31:51-32:51).
+* **Context, Tools, RAG & Memory:** Passes system prompts, conversation messages, and tool definitions to execute actions (such as order lookup), while curating spoken responses from **RAG** documents, user memory, and structured JSON instead of reading raw data verbatim (33:14-37:58).
+
+**Speech-to-Speech, Full Duplex & Regional Constraints:**
+
+* **Speech-to-Speech vs. Cascaded Pipelines:** End-to-end speech models process raw audio directly to capture tone, pitch, and emotion that text-only intermediate transcripts can miss (37:59-42:31, 42:32-44:37).
+* **Half-Duplex vs. Full-Duplex:** Half-duplex systems alternate turns like a walkie-talkie, whereas full-duplex models use dual-stream transformers with echo cancellation and audio encoders/decoders to listen, speak, overlap, or stay silent simultaneously (44:39-49:33).
+* **Multilingual & Indian Context:** Handles code-mixed speech (such as Hindi-English), mixed numbers/names, *Sarvam* / *Bhashini* / *Ganani* ecosystems, and compliance rules such as **RBI** payment data localization and **TRAI** AI caller disclosure (49:34-52:25).
+
+**Q&A Technical Points:**
+
+* **Real-Time Tradeoffs & Operations:** Covers hybrid speech/reasoning architectures, \~1-second real-time latency, conversation summarization and structured logging, speaker diarization via voice embeddings/clustering, and tool/guardrail checks (52:56-1:08:35).
+
+The session breaks down AI voice agent engineering from a cascaded **STT-LLM-TTS** pipeline to **full-duplex speech-to-speech** systems and real-time orchestration (09:40-17:26, 43:35-49:33).
+
+**Speech Recognition & Synthesis:**
+
+* **STT & Streaming:** Audio is cleaned and transcribed via batch or chunked streaming models (such as *Whisper*, *Nova*, and *Saras*), re-evaluating interim hypotheses until a final transcript is emitted (09:40-13:36).
+* **TTS & Normalization:** Responses undergo text normalization (expanding abbreviations, numbers, and units) and prosody/style/speed tuning before audio synthesis (13:38-16:53).
+
+**Turn-Taking, Interruption & Latency:**
+
+* **VAD & Turn Detection:** Voice activity detection scores audio chunks to filter noise, while silence timers and semantic/pitch turn models distinguish mid-thought pauses from completed turns (17:26-23:12).
+* **Barge-In & Backchannels:** Real interruptions stop LLM/TTS generation, flush unsent audio, and sync conversation history, while brief acknowledgments (*hmm*, *yeah*) are handled as backchannels (23:14-25:54).
+* **Latency & Fillers:** Engineers reduce pipeline and tool-call latency by overlapping stages and speculative generation, using progress updates, async handoffs, or human escalation during waits (25:54-30:26).
+
+**Agent Architecture, Full Duplex & Production:**
+
+* **Tools, RAG & Memory:** The LLM uses system prompts, message context, tool schemas, RAG, and user memory to return concise spoken summaries rather than raw JSON or long documents (33:14-37:58).
+* **Full Duplex & Indian Context:** Speech-to-speech and full-duplex models process raw audio, tone, and simultaneous speech/listening, alongside considerations for code-mixed speech, *Sarvam* models, and RBI/TRAI rules (42:32-49:33, 49:34-52:25).
+* **Q&A Takeaways:** Discussion covers hybrid reasoning architectures, \~1-second real-time latency, conversation logging/summarization, speaker diarization, and guardrail checks (52:56-1:08:35).
+Got it — those talk notes are the exact source behind the stack diagram you shared earlier, and they cover the production-grade engineering details that turn a basic voice pipeline into a natural-sounding agent.
+If you're mapping these talk concepts directly onto your $0 demo build, here is how the key mechanics fit into the stack we just outlined:
+Streaming & Latency Overlapping (~1s target): Your demo uses streaming STT (Deepgram interim/final transcripts) + streaming LLM (Gemini token-by-token) + streaming TTS (Cartesia/ElevenLabs sentence-by-sentence) so stages overlap instead of waiting for full blocks.
+VAD, Turn Detection & Barge-In: LiveKit Agents / Pipecat handle Silero VAD (filtering background noise), semantic end-of-turn checks, and barge-in (canceling in-flight TTS, flushing the audio buffer, and truncating unheard assistant text from chat history) out of the box.
+Indian Context & Code-Mixing: For Hinglish or Indian regional languages, Deepgram Nova-3 (multilingual) or Sarvam (if using their starter credits) handles code-mixed speech and local entities (rupees, units) better than English-only models.
+Spoken-Friendly Tool & RAG Output: Keep your Gemini system prompt strict about summarizing JSON/tool outputs into short, normalized conversational sentences rather than reading raw symbols or lists aloud.
+Would you like to:
+Implement a specific concept from these notes in Python (such as barge-in history truncation, semantic turn detection, or async tool-call progress updates)
+Compare cascaded (STT -> LLM -> TTS) vs. Speech-to-Speech (Gemini Live API) for your free-tier demo
+Build out the starter code with these production patterns baked in
+Let me know which direction you'd like to dive into!
+
+
+
+
+Skip to previous prompt
+Ask anything
+
+
+

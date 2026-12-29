@@ -91,7 +91,7 @@ def test_create_quotation_template_happy_path(client: TestClient, admin_token: s
 
 def test_customer_cannot_create_quotation_template_returns_403(client: TestClient, quote_setup):
     customer, _, _, p1, _ = quote_setup
-    token = create_access_token({"sub": str(customer.id), "role": customer.role})
+    token = create_access_token({"sub": str(customer.id), "role": customer.role, "tv": 1})
     res = client.post(
         "/api/quotation-templates",
         headers={"Authorization": f"Bearer {token}"},

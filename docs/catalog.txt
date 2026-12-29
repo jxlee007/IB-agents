@@ -1,0 +1,82 @@
+catalog feature view of the project folder structure
+
+Catalog Feature:
+├── frontend/src/
+│   ├── pages/
+│   │   └── ProductsPage.jsx        (UI: plans grid, products list, create modals)
+│   └── services/
+│       └── api.js                  (get/create Products, Plans, Variants)
+└── backend/app/
+    ├── main.py                     (mounts /api/products, /api/plans, variants)
+    ├── routes/
+    │   ├── products.py
+    │   ├── plans.py
+    │   └── variants.py
+    ├── schemas/
+    │   ├── product.py
+    │   ├── plan.py
+    │   └── variant.py
+    ├── services/
+    │   ├── product_service.py
+    │   ├── plan_service.py
+    │   └── variant_service.py
+    └── models/
+        ├── product.py
+        ├── plan.py
+        └── variant.py
+
+____________________________________________________________________________________
+
+
+
+Each brick has a Plug (needs) and a Stud (gives):
+
+[User] → gives: user_id, role
+[Product] → gives: product_id (the item)
+[Plan] — needs: product_id → gives: plan_id, price, period
+[Discount] → gives: discount_rule (e.g. -20%)
+[Subscription] — needs: user_id + plan_id → gives: subscription_id + status
+[Invoice] — needs: subscription_id (+ optional discount_rule) → gives: invoice_id, amount_due
+[Payment] — needs: invoice_id + money → gives: paid receipt
+
+
+
+
+
+____________________________________________________________________________________
+psuedo code
+
+frontend/src/pages/ProductsPage.jsx 
+
+
+Detailed structural map of [ProductsPage.jsx](file:///a:/SAAS/IB-audit-agent/frontend/src/pages/ProductsPage.jsx):
+
+-Imports: 
+React (`useEffect`, `useState`), 
+`api.js` (`getProducts`, `createProduct`, `getPlans`, `createPlan`, `getCurrentUser`), 
+`notify`, `lucide-react` (`Package`, `Plus`, `Calendar`)
+
+ State:
+  - Core (`L7–10`): `products`, `plans`, `loading`, `user`
+  - Product modal (`L13–17`): `showProductModal`, `newProductName`, `newProductType`, `newSalesPrice`, `newCostPrice`
+  - Plan modal (`L20–24`): `showPlanModal`, `selectedProductId`, `newPlanName`, `newPlanPrice`, `newBillingPeriod`
+
+- Mount & Fetch:**
+  - `fetchData` (`L26–40`)
+  - `useEffect` (`L42–44`)
+
+- `handleCreateProduct(e)`:
+  - Validation (`L47–56`) → API call (`L58–63`) → result handling (`L65–75`)
+
+- `handleCreatePlan(e)`:**
+  - Validation (`L79–88`) → API call (`L90–95`) → result handling (`L97–106`)
+
+- JSX Render:**
+  - Header + admin buttons (`L112–137`, gate at `L119`)
+  - Plans grid (`L140–181`: `plans.map` `L152`, `products.find` `L153`)
+  - Products list (`L184–244`: desktop grid `L194–223`, mobile cards `L226–243`)
+  - Add Product modal (`L247–316`: `onSubmit` `L251`, inputs `L256`/`L271`/`L285`, buttons `L298–312`)
+  - Add Plan modal (`L319–405`: `onSubmit` `L323`, inputs `L328`/`L344`/`L359`/`L374`, buttons `L387–401`)
+
+ one bug/dead-state you spot in `L17` / `L280–296`.
+

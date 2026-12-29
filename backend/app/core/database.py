@@ -50,6 +50,8 @@ def create_tables() -> None:
         password_reset,
         quotation_template,
         variant,
+        agent,
+        audit,
     )
     Base.metadata.create_all(bind=engine)
 

@@ -5,6 +5,7 @@ from jose import JWTError
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.rate_limit import rate_limit
 from backend.app.core.security import create_access_token, create_refresh_token, decode_token
 from backend.app.schemas.auth import (
     RegisterRequest, LoginRequest, TokenResponse, UserOut,
@@ -13,6 +14,7 @@ from backend.app.schemas.auth import (
 from backend.app.schemas.common import StandardResponse, ok
 from backend.app.services.auth_service import (
     register_user, login_user, request_password_reset, complete_password_reset,
+    verify_access_token_and_user,
 )
 from backend.app.models.user import User
 
@@ -21,7 +23,12 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 REFRESH_COOKIE = "refresh_token"
 
 
-@router.post("/register", response_model=StandardResponse[UserOut], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=StandardResponse[UserOut],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("auth_register", max_requests=10, window_seconds=60))],
+)
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     """Register a new user. Public registration is restricted to customer accounts.
     Staff and admin accounts may strictly only be created by authenticated administrators (403)."""
@@ -34,23 +41,29 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
             )
         token = auth_header.split(" ", 1)[1]
         try:
-            claims = decode_token(token)
-            if claims.get("role") != "admin":
+            caller = verify_access_token_and_user(token, db)
+            if caller.role != "admin":
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Only administrators can create staff or admin accounts.",
                 )
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only administrators can create staff or admin accounts.",
-            )
+        except HTTPException as exc:
+            if exc.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only administrators can create staff or admin accounts.",
+                )
+            raise
 
     user = register_user(payload, db)
     return ok(UserOut.model_validate(user), "Registration successful.")
 
 
-@router.post("/login", response_model=StandardResponse[TokenResponse])
+@router.post(
+    "/login",
+    response_model=StandardResponse[TokenResponse],
+    dependencies=[Depends(rate_limit("auth_login", max_requests=10, window_seconds=60))],
+)
 def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     """Authenticate and return a short-lived in-memory JWT access token.
     Sets a secure, httpOnly refresh cookie for silent session hydration."""
@@ -127,7 +140,11 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
     return ok(result, "Session refreshed.")
 
 
-@router.post("/forgot-password", response_model=StandardResponse[dict])
+@router.post(
+    "/forgot-password",
+    response_model=StandardResponse[dict],
+    dependencies=[Depends(rate_limit("auth_forgot", max_requests=5, window_seconds=60))],
+)
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     """Initiates password reset flow. Returns 200 identically whether email exists or not."""
     request_password_reset(payload.email, db)
@@ -137,7 +154,11 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     )
 
 
-@router.post("/reset-password", response_model=StandardResponse[UserOut])
+@router.post(
+    "/reset-password",
+    response_model=StandardResponse[UserOut],
+    dependencies=[Depends(rate_limit("auth_reset", max_requests=5, window_seconds=60))],
+)
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
     """Completes password reset using single-use token and invalidates previous sessions."""
     user = complete_password_reset(payload.token, payload.new_password, db)

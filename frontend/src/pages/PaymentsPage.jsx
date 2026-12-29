@@ -81,17 +81,17 @@ export default function PaymentsPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b-2 border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Payments & Ledger</h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--ink-primary)] tracking-tight">Payments & Ledger</h1>
+          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
             Settlement records with strict positive amount validation and invoice linking
           </p>
         </div>
         {user?.role !== 'customer' && (
           <button
             onClick={() => setShowModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition w-full sm:w-auto"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Record Payment</span>
@@ -101,13 +101,13 @@ export default function PaymentsPage() {
 
       {/* Outstanding Invoices Section */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+        <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
           <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
           <span>Outstanding Invoices Awaiting Settlement ({outstandingInvoices.length})</span>
         </h2>
 
         {outstandingInvoices.length === 0 ? (
-          <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-center text-sm text-slate-500 dark:text-slate-400 transition-colors">
+          <div className="p-6 bg-[var(--surface-card)] border-2 border-[var(--border-subtle)] rounded-[var(--radius-inner)] text-center text-sm text-neutral-600 dark:text-neutral-500 transition-colors">
             No outstanding confirmed invoices. All accounts are settled!
           </div>
         ) : (
@@ -115,26 +115,26 @@ export default function PaymentsPage() {
             {outstandingInvoices.map((inv) => (
               <div 
                 key={inv.id} 
-                className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/20 shadow-xs flex flex-col justify-between transition-colors"
+                className="bg-[var(--surface-card)] p-5 rounded-[var(--radius-inner)] border-2 border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/20 shadow-theme-control flex flex-col justify-between transition-colors"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">INV-#{inv.id}</span>
+                  <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-500 mb-1">
+                    <span className="font-mono font-bold text-black dark:text-neutral-100">INV-#{inv.id}</span>
                     <span>Period: {inv.billing_period_key}</span>
                   </div>
-                  <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
+                  <div className="text-xl sm:text-2xl font-extrabold text-[var(--ink-primary)] mt-2">
                     ₹{Number(inv.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Due Date: {inv.due_date || 'Immediate'}</div>
+                  <div className="text-xs text-neutral-600 dark:text-neutral-500 mt-1">Due Date: {inv.due_date || 'Immediate'}</div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-amber-100 dark:border-amber-900/40 flex justify-end">
+                <div className="mt-4 pt-3 border-t-2 border-amber-100 dark:border-amber-900/40 flex justify-end">
                   <button
                     onClick={() => {
                       setSelectedInvoiceId(inv.id);
                       setPaymentAmount(inv.total);
                       setShowModal(true);
                     }}
-                    className="w-full sm:w-auto min-h-[44px] flex items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs transition"
+                    className="w-full sm:w-auto min-h-[44px] flex items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-wider btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
                   >
                     Pay Invoice
                   </button>
@@ -147,14 +147,14 @@ export default function PaymentsPage() {
 
       {/* Payment History Section */}
       <div className="space-y-4 pt-4">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <CreditCard className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+        <h2 className="text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+          <CreditCard className="w-5 h-5 text-black dark:text-[var(--accent-primary)]" />
           <span>Historical Payments Log</span>
         </h2>
 
         {/* Structured Div Grid for md (>= 768px) and lg (>= 1280px) */}
-        <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden transition-colors">
-          <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+        <div className="hidden md:block bg-[var(--surface-card)] rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control overflow-hidden transition-colors">
+          <div className="grid grid-cols-12 gap-4 px-5 py-3.5 bg-[var(--surface-muted)] border-b-2 border-[var(--border-subtle)] text-xs font-semibold uppercase text-neutral-600 dark:text-neutral-500">
             <div className="col-span-2">ID</div>
             <div className="col-span-3">Applied Invoice</div>
             <div className="col-span-2">Method</div>
@@ -163,15 +163,15 @@ export default function PaymentsPage() {
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {payments.map((p) => (
-              <div key={p.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
-                <div className="col-span-2 font-mono text-xs text-slate-400 dark:text-slate-500">PAY-{p.id}</div>
-                <div className="col-span-3 font-semibold text-slate-800 dark:text-slate-200">INV-#{p.invoice_id}</div>
+              <div key={p.id} className="grid grid-cols-12 gap-4 px-5 py-3.5 items-center hover:bg-neutral-50 dark:hover:bg-[#1a1a1a] transition">
+                <div className="col-span-2 font-mono text-xs text-neutral-500 dark:text-neutral-600">PAY-{p.id}</div>
+                <div className="col-span-3 font-semibold text-black dark:text-neutral-100">INV-#{p.invoice_id}</div>
                 <div className="col-span-2 capitalize text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium">
+                  <span className="px-2.5 py-0.5 rounded-[var(--radius-inner)] bg-[var(--surface-empty)] text-neutral-800 dark:text-neutral-300 font-medium">
                     {p.method.replace('_', ' ')}
                   </span>
                 </div>
-                <div className="col-span-2 text-xs text-slate-500 dark:text-slate-400">{p.payment_date}</div>
+                <div className="col-span-2 text-xs text-neutral-600 dark:text-neutral-500">{p.payment_date}</div>
                 <div className="col-span-3 text-right font-extrabold text-emerald-700 dark:text-emerald-400 text-base">
                   ₹{Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
@@ -183,10 +183,10 @@ export default function PaymentsPage() {
         {/* Card View below md (< 768px, phone base & sm) */}
         <div className="md:hidden space-y-3">
           {payments.map((p) => (
-            <div key={p.id} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex justify-between items-center transition-colors">
+            <div key={p.id} className="bg-[var(--surface-card)] p-4 rounded-[var(--radius-inner)] border-2 border-[var(--border-subtle)] shadow-theme-control flex justify-between items-center transition-colors">
               <div className="min-w-0">
-                <div className="font-semibold text-sm text-slate-900 dark:text-white">INV-#{p.invoice_id}</div>
-                <div className="text-xs text-slate-400 dark:text-slate-500 capitalize truncate">
+                <div className="font-semibold text-sm text-[var(--ink-primary)]">INV-#{p.invoice_id}</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-600 capitalize truncate">
                   {p.method.replace('_', ' ')} • {p.payment_date}
                 </div>
               </div>
@@ -200,12 +200,12 @@ export default function PaymentsPage() {
 
       {/* Record Payment Modal (Single column mobile, two column md+) */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 my-auto space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Record Settlement Payment</h3>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--surface-card)] rounded-[var(--radius-inner)] max-w-lg w-full p-5 sm:p-6 shadow-theme-card border-2 border-[var(--border-subtle)] my-auto space-y-4">
+            <h3 className="text-lg font-bold text-[var(--ink-primary)]">Record Settlement Payment</h3>
             <form onSubmit={handleRecordPayment} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                   Select Target Invoice
                 </label>
                 <select
@@ -215,7 +215,7 @@ export default function PaymentsPage() {
                     const inv = outstandingInvoices.find((x) => x.id === parseInt(e.target.value));
                     if (inv) setPaymentAmount(inv.total);
                   }}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] font-medium"
                 >
                   {outstandingInvoices.map((inv) => (
                     <option key={inv.id} value={inv.id}>
@@ -226,7 +226,7 @@ export default function PaymentsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                   Amount (₹) — Must be &gt; 0
                 </label>
                 <input
@@ -237,19 +237,19 @@ export default function PaymentsPage() {
                   value={paymentAmount}
                   onChange={(e) => setPaymentAmount(e.target.value)}
                   placeholder="e.g. 1500.00"
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-bold text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] font-bold text-[var(--ink-primary)]"
                 />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                  <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                     Method
                   </label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium"
+                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] font-medium"
                   >
                     <option value="bank_transfer">Bank Transfer / NEFT</option>
                     <option value="upi">UPI / QR</option>
@@ -258,7 +258,7 @@ export default function PaymentsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                  <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                     Date
                   </label>
                   <input
@@ -266,13 +266,13 @@ export default function PaymentsPage() {
                     required
                     value={paymentDate}
                     onChange={(e) => setPaymentDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase mb-1.5">
+                <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-300 uppercase mb-1.5">
                   Reference / Transaction ID
                 </label>
                 <input
@@ -280,21 +280,21 @@ export default function PaymentsPage() {
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                   placeholder="e.g. UTR-98721634"
-                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-slate-50/50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)]"
                 />
               </div>
 
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t-2 border-black/20 dark:border-[#2e2e2e]">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#1a1a1a] rounded-[var(--radius-inner)] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] text-sm font-medium btn-theme-primary rounded-[var(--radius-inner)] shadow-theme-control transition"
                 >
                   Confirm Payment
                 </button>

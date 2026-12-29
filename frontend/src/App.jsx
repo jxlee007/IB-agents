@@ -1,18 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from './components/Navbar';
-import Dashboard from './pages/Dashboard';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ProductsPage from './pages/ProductsPage';
-import SubscriptionsPage from './pages/SubscriptionsPage';
-import InvoicesPage from './pages/InvoicesPage';
-import PaymentsPage from './pages/PaymentsPage';
+import { PageSkeleton } from './components/Skeleton';
 import { restoreSession, getCurrentUser } from './services/api';
 import notify from './services/notify';
 import { useTheme } from './utils/theme';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ProductsPage = lazy(() => import('./pages/ProductsPage'));
+const SubscriptionsPage = lazy(() => import('./pages/SubscriptionsPage'));
+const InvoicesPage = lazy(() => import('./pages/InvoicesPage'));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
+const IBAgentPage = lazy(() => import('./pages/IBAgentPage'));
+const AuditFlagsPage = lazy(() => import('./pages/AuditFlagsPage'));
 
 function ProtectedRoute({ user, children }) {
   if (!user) {
@@ -23,7 +27,8 @@ function ProtectedRoute({ user, children }) {
 
 function PublicOnlyRoute({ user, children }) {
   if (user) {
-    return <Navigate to="/" replace />;
+    const dest = user?.role === 'admin' || user?.role === 'staff' ? '/' : '/ib-agent';
+    return <Navigate to={dest} replace />;
   }
   return children;
 }
@@ -87,10 +92,10 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+      <div className="min-h-screen flex flex-col font-sans bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
         <Navbar user={currentUser} onLogout={handleLogout} />
         <ToastContainer
-          position={isMdUp ? 'top-right' : 'top-center'}
+          position={isMdUp ? 'bottom-left' : 'bottom-center'}
           theme={isDark ? 'dark' : 'light'}
           newestOnTop
           closeOnClick
@@ -98,6 +103,7 @@ export default function App() {
         />
         <main className="flex-1 w-full max-w-full overflow-x-hidden">
           {sessionHydrated ? (
+            <Suspense fallback={<PageSkeleton />}>
             <Routes>
               {/* Public-only routes: logged in users are redirected to / */}
               <Route
@@ -122,7 +128,11 @@ export default function App() {
                 path="/"
                 element={
                   <ProtectedRoute user={currentUser}>
-                    <Dashboard />
+                    {currentUser?.role === 'admin' || currentUser?.role === 'staff' ? (
+                      <Dashboard />
+                    ) : (
+                      <Navigate to="/ib-agent" replace />
+                    )}
                   </ProtectedRoute>
                 }
               />
@@ -130,7 +140,11 @@ export default function App() {
                 path="/products"
                 element={
                   <ProtectedRoute user={currentUser}>
-                    <ProductsPage />
+                    {currentUser?.role === 'admin' || currentUser?.role === 'staff' ? (
+                      <ProductsPage />
+                    ) : (
+                      <Navigate to="/ib-agent" replace />
+                    )}
                   </ProtectedRoute>
                 }
               />
@@ -154,20 +168,47 @@ export default function App() {
                 path="/payments"
                 element={
                   <ProtectedRoute user={currentUser}>
-                    <PaymentsPage />
+                    {currentUser?.role === 'admin' || currentUser?.role === 'staff' ? (
+                      <PaymentsPage />
+                    ) : (
+                      <Navigate to="/ib-agent" replace />
+                    )}
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/ib-agent"
+                element={
+                  <ProtectedRoute user={currentUser}>
+                    {currentUser?.role === 'customer' ? (
+                      <IBAgentPage />
+                    ) : (
+                      <Navigate to="/" replace />
+                    )}
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/audit"
+                element={
+                  <ProtectedRoute user={currentUser}>
+                    {currentUser?.role === 'admin' || currentUser?.role === 'staff' ? (
+                      <AuditFlagsPage />
+                    ) : (
+                      <Navigate to="/ib-agent" replace />
+                    )}
                   </ProtectedRoute>
                 }
               />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           ) : (
-            <div className="min-h-[50vh] flex items-center justify-center text-sm text-slate-400 dark:text-slate-500">
-              Connecting session...
-            </div>
+            <PageSkeleton />
           )}
         </main>
-        <footer className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors">
-          IB Audit Agent • Subscription & Billing Audit Platform • Local PostgreSQL
+        <footer className="bg-[var(--surface-card)] border-t border-[var(--border-subtle)] py-3.5 px-4 text-center text-xs font-medium text-[var(--ink-muted)] transition-colors">
+          IB Agents · Subscription &amp; Billing Platform · Local PostgreSQL
         </footer>
       </div>
     </BrowserRouter>

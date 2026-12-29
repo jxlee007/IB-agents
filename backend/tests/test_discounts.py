@@ -98,7 +98,7 @@ def test_customer_cannot_create_discount_returns_403(client: TestClient, db_sess
     cust = User(email="cust2@test.com", hashed_password="...", full_name="Cust", role="customer")
     db_session.add(cust)
     db_session.commit()
-    token = create_access_token({"sub": str(cust.id), "role": cust.role})
+    token = create_access_token({"sub": str(cust.id), "role": cust.role, "tv": 1})
 
     res = client.post(
         "/api/discounts",

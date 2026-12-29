@@ -14,6 +14,16 @@ class ProductCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class ProductCatalogRead(BaseModel):
+    """Customer-safe catalog projection — excludes internal cost_price and notes."""
+    id: int
+    name: str
+    product_type: str = "service"
+    sales_price: Decimal = Decimal("0.00")
+    is_active: bool
+    model_config = {"from_attributes": True}
+
+
 class ProductRead(ProductCreate):
     id: int
     is_active: bool

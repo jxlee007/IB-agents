@@ -117,7 +117,7 @@ def test_pdf_extracted_text_contains_invoice_number_and_grand_total(client: Test
     total_str = f"{Decimal(str(invoice.total)):.2f}"
     assert total_str in extracted_text
     # Company branding verification
-    assert "IB Audit Agent" in extracted_text
+    assert "IB Agents" in extracted_text
 
 
 def test_pdf_page_count_is_one_for_five_line_invoice(client: TestClient, admin_token: str, db_session):
@@ -147,8 +147,8 @@ def test_customer_cannot_download_another_customers_invoice_returns_403(client: 
     db_session.add(other_user)
     db_session.commit()
 
-    owner_token = create_access_token({"sub": str(owner.id), "role": "customer"})
-    stranger_token = create_access_token({"sub": str(other_user.id), "role": "customer"})
+    owner_token = create_access_token({"sub": str(owner.id), "role": "customer", "tv": 1})
+    stranger_token = create_access_token({"sub": str(other_user.id), "role": "customer", "tv": 1})
 
     # Owner can download their own invoice
     owner_resp = client.get(
