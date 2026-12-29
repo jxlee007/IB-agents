@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mic, MicOff, PhoneOff, Volume2, VolumeX, RotateCcw, Wrench, ArrowUp } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Volume2, VolumeX, RotateCcw, Wrench, ArrowUp, ArrowDown } from 'lucide-react';
 import {
   getAuthToken,
   getCurrentUser,
@@ -51,14 +51,17 @@ export default function IBAgentPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [viewMode, setViewMode] = useState('text'); // 'text' | 'voice'
   const [wantAudio, setWantAudio] = useState(false);
   const [mode, setMode] = useState('local-tools');
   const [voiceActive, setVoiceActive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [providers, setProviders] = useState({ stt: null, llm: null, tts: null });
+  const [showScrollDown, setShowScrollDown] = useState(false);
 
   const endRef = useRef(null);
+  const scrollContainerRef = useRef(null);
   const wsRef = useRef(null);
   const streamRef = useRef(null);
   const recorderRef = useRef(null);
@@ -354,217 +357,323 @@ export default function IBAgentPage() {
   const handleNewSession = () => {
     setSessionId(null);
     setMessages([]);
-    notify.info('Started a new IB Agent session.');
+    notify.info('Started a new chat.');
   };
+
+  useEffect(() => {
+    const onNewChat = () => handleNewSession();
+    const onViewMode = (e) => {
+      const next = e.detail === 'voice' ? 'voice' : 'text';
+      setViewMode(next);
+      setWantAudio(next === 'voice');
+      if (next === 'text' && voiceActive) {
+        stopVoiceSession(true);
+      }
+    };
+    window.addEventListener('ib:new-chat', onNewChat);
+    window.addEventListener('ib:agent-view-mode', onViewMode);
+    return () => {
+      window.removeEventListener('ib:new-chat', onNewChat);
+      window.removeEventListener('ib:agent-view-mode', onViewMode);
+    };
+  }, [voiceActive]);
 
   const waveActive = sending || speaking || (voiceActive && !muted);
 
-  return (
-    <div className="max-w-[740px] mx-auto px-4 sm:px-6 py-4 sm:py-6 flex flex-col gap-3">
-      {/* Compact top header matching i.html voice-header */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)]">
-            {mode === 'gemini' ? 'Gemini Flash · Live Tools' : 'Local Verified Tools'}
-            {voiceActive && providers.stt ? ` · STT: ${providers.stt}` : ''}
-            {voiceActive && providers.tts ? ` · TTS: ${providers.tts}` : ''}
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          {isPrivileged && (
-            <Link
-              to="/audit"
-              className="text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] underline underline-offset-4"
-            >
-              Audit Flags &amp; DB ↗
-            </Link>
-          )}
-          <button onClick={handleNewSession} className="btn-theme-secondary h-8 px-3 text-xs">
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>New</span>
-          </button>
-        </div>
+  const transcriptBox =
+    messages.length === 0 ? (
+      <div className="w-full flex-1 flex items-center justify-center px-5 py-8 text-center text-[13.5px] text-[var(--ink-muted)]">
+        {viewMode === 'voice'
+          ? 'Start a voice session and speak — your live transcript will appear here.'
+          : 'Ask about plans, pricing, quotes, invoices, or promo codes — or pick a prompt below.'}
       </div>
-
-      {/* Main Card matching i.html voice-card */}
-      <section className={`card-theme px-5 sm:px-9 py-6 sm:py-7 flex flex-col items-center ${waveActive ? 'is-listening' : ''}`}>
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)] mb-1.5">
-          IB Sales Agent
-        </p>
-        <h1 className="font-display text-3xl sm:text-[38px] font-semibold tracking-tight leading-tight text-[var(--ink-primary)] mb-4 text-center">
-          How can I help?
-        </h1>
-
-        {/* 29-bar terracotta waveform */}
-        <div className="flex items-center justify-center gap-[3.5px] h-12 mb-4" aria-hidden="true">
-          {WAVE_HEIGHTS.map((h, i) => (
-            <span
-              key={i}
-              className="waveform-bar w-[3.5px]"
-              style={{
-                height: `${Math.round(h * 0.85)}px`,
-                backgroundColor: 'var(--accent-mid)',
-                borderRadius: 'var(--radius-pill)',
-                animationDelay: `${(i % 7) * 95}ms`,
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Controls row */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 mb-2">
-          {!voiceActive ? (
-            <button onClick={handleStartVoice} className="btn-theme-primary h-9 px-5">
-              <Mic className="w-3.5 h-3.5" />
-              <span>Start voice session</span>
-            </button>
-          ) : (
-            <>
-              <button onClick={handleToggleMute} className="btn-theme-secondary h-9 px-4">
-                {muted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                <span>{muted ? 'Unmute' : 'Mute'}</span>
-              </button>
-              <button onClick={() => stopVoiceSession(false)} className="btn-theme-primary h-9 px-4">
-                <PhoneOff className="w-3.5 h-3.5" />
-                <span>End session</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !wantAudio;
-              setWantAudio(next);
-              notify.info(next ? 'Audio output enabled (uses TTS credits).' : 'Text-only mode enabled (0 TTS credits used).');
-            }}
-            className="btn-theme-secondary h-9 px-4"
-          >
-            {wantAudio ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            <span>{wantAudio ? 'Audio on' : 'Text only'}</span>
-          </button>
-        </div>
-
-        <p className="text-[11px] font-semibold text-[var(--ink-secondary)] mb-3 text-center">
-          Transcripts are saved on this server. Avoid sharing sensitive information.
-        </p>
-
-        {/* Empty prompt or transcript box */}
-        {messages.length === 0 ? (
-          <div
-            className="w-full px-5 py-5 text-center text-[13px] text-[var(--ink-secondary)] mb-3.5"
-            style={{
-              backgroundColor: 'var(--surface-empty)',
-              borderRadius: 'var(--radius-inner)',
-            }}
-          >
-            Ask about plans, pricing, quotes, invoices, or promo codes — or pick a prompt below.
-          </div>
-        ) : (
-          <div
-            role="log"
-            aria-live="polite"
-            className="w-full max-h-[240px] overflow-y-auto px-3 py-2.5 mb-3.5 flex flex-col gap-2.5"
-            style={{
-              backgroundColor: 'var(--surface-muted)',
-              border: 'var(--border-width) solid var(--border-subtle)',
-              borderRadius: 'var(--radius-inner)',
-            }}
-          >
-            {messages.map((msg) => {
-              if (msg.role === 'tool') {
-                return (
-                  <div
-                    key={msg.id}
-                    className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor: 'var(--surface-card)',
-                      border: '1px solid var(--border-control)',
-                      borderRadius: 'var(--radius-bubble)',
-                      color: 'var(--accent-primary)',
-                    }}
-                  >
-                    <Wrench className="w-3 h-3" />
-                    <span className="uppercase">{msg.tool_name}:</span>
-                    <span className="font-mono text-[var(--ink-secondary)]">{msg.content}</span>
-                  </div>
-                );
-              }
-              const isUser = msg.role === 'user';
-              return (
-                <div
-                  key={msg.id}
-                  style={{
-                    backgroundColor: isUser ? 'var(--surface-sage-tint)' : 'transparent',
-                    borderRadius: 'var(--radius-bubble)',
-                  }}
-                  className={isUser ? 'px-3.5 py-2.5' : 'px-3.5 py-1.5'}
-                >
-                  <div className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ink-secondary)] mb-1">
-                    {isUser ? 'You' : 'IB Sales Agent'}
-                  </div>
-                  <p className="text-[13.5px] leading-relaxed text-[var(--ink-primary)] whitespace-pre-wrap break-words m-0">
-                    {renderFormattedText(msg.content)}
-                  </p>
-                </div>
-              );
-            })}
-            {sending && (
-              <div className="px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-primary)]">
-                IB Sales Agent is checking database tools...
+    ) : (
+      <div
+        role="log"
+        aria-live="polite"
+        className="w-full py-3"
+      >
+        <div className="max-w-[820px] mx-auto px-4 sm:px-6 flex flex-col gap-3">
+        {messages.map((msg) => {
+          if (msg.role === 'tool') {
+            return (
+              <div
+                key={msg.id}
+                className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--surface-card)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-pill)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                <Wrench className="w-3 h-3" />
+                <span className="uppercase">{msg.tool_name}:</span>
+                <span className="font-mono text-[var(--ink-secondary)]">{msg.content}</span>
               </div>
-            )}
-            <div ref={endRef} />
+            );
+          }
+          const isUser = msg.role === 'user';
+          return (
+            <div
+              key={msg.id}
+              style={{
+                backgroundColor: isUser ? 'var(--surface-sage-tint)' : 'var(--surface-card)',
+                border: isUser ? 'none' : '1px solid var(--border-subtle)',
+              }}
+              className={`max-w-[82%] sm:max-w-[74%] px-4 py-2.5 shadow-theme-control ${
+                isUser
+                  ? 'self-end rounded-2xl rounded-tr-sm'
+                  : 'self-start rounded-2xl rounded-tl-sm'
+              }`}
+            >
+              <div
+                className={`text-[10px] font-bold uppercase tracking-[0.06em] mb-1 ${
+                  isUser ? 'text-right text-[var(--ink-secondary)]' : 'text-left text-[var(--accent-primary)]'
+                }`}
+              >
+                {isUser ? 'You' : 'IB Sales Agent'}
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[var(--ink-primary)] whitespace-pre-wrap break-words m-0">
+                {renderFormattedText(msg.content)}
+              </p>
+            </div>
+          );
+        })}
+        {sending && (
+          <div className="self-start px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-primary)]">
+            IB Sales Agent is checking database tools...
           </div>
         )}
-
-        {/* Quick-prompt chips */}
-        <div className="flex flex-wrap justify-center gap-2 mb-3 w-full">
-          {QUICK_PROMPTS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => handleSend(chip)}
-              disabled={sending}
-              className="chip-theme max-w-full whitespace-normal text-center break-words"
-            >
-              {chip}
-            </button>
-          ))}
+        <div ref={endRef} />
         </div>
+      </div>
+    );
 
-        {/* Composer */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="w-full min-w-0 flex items-center gap-2.5"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Type a message..."
-            aria-label="Type a message"
-            className="input-theme flex-1 min-w-0"
-            disabled={sending}
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="h-11 px-5 btn-theme-primary shrink-0"
-            style={{
-              backgroundColor: input.trim() && !sending ? 'var(--brand-primary)' : 'var(--brand-disabled)',
-              borderColor: input.trim() && !sending ? 'var(--brand-primary)' : 'var(--brand-disabled)',
-              color: '#ffffff',
-            }}
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollDown(distanceFromBottom > 120);
+  };
+
+  const latestUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const chatTitle = latestUserMessage
+    ? latestUserMessage.trim().length > 52
+      ? `${latestUserMessage.trim().slice(0, 52)}...`
+      : latestUserMessage.trim()
+    : 'How can I help?';
+
+  const scrollToBottom = () => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <div className="w-full h-screen flex flex-col overflow-hidden relative">
+      {viewMode === 'voice' ? (
+        /* VOICE VIEW: Floating top header/waveform + edge-to-edge full-height scrollbar */
+        <section className={`flex-1 min-h-0 w-full flex flex-col relative ${waveActive ? 'is-listening' : ''}`}>
+          <div
+            className="fixed top-0 left-0 right-2 pt-3.5 pb-6 flex flex-col items-center gap-3 px-4 text-center z-10 pointer-events-none"
+            style={{ background: 'linear-gradient(to bottom, var(--bg-canvas) 82%, transparent)' }}
           >
-            <span>Send</span>
-            <ArrowUp className="w-4 h-4" />
-          </button>
-        </form>
-      </section>
+            <div className="max-w-[520px] mx-auto">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)] mb-0.5">
+                IB Sales Agent · Voice
+              </p>
+              <h1
+                title={latestUserMessage || 'How can I help?'}
+                className="font-display text-lg sm:text-[21px] font-semibold tracking-tight leading-snug text-[var(--ink-primary)] truncate"
+              >
+                {chatTitle}
+              </h1>
+            </div>
+
+            {!voiceActive ? (
+              <button
+                type="button"
+                onClick={handleStartVoice}
+                aria-label="Start voice session"
+                className="pointer-events-auto group flex items-center gap-3 pl-2 pr-5 py-2 transition cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--surface-card)',
+                  border: '1px solid var(--border-control)',
+                  borderRadius: 'var(--radius-pill)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                <span
+                  className="w-11 h-11 rounded-full flex items-center justify-center transition-transform duration-150 group-hover:scale-105"
+                  style={{
+                    backgroundColor: 'var(--brand-primary)',
+                    color: '#ffffff',
+                  }}
+                >
+                  <Mic className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-medium text-[var(--ink-muted)] text-center whitespace-nowrap">
+                  Transcripts are saved on this server and synced with Text view.
+                </span>
+              </button>
+            ) : (
+              <div
+                className="pointer-events-auto flex items-center justify-center gap-3 px-5 py-3"
+                style={{
+                  backgroundColor: 'var(--surface-card)',
+                  border: '1px solid var(--accent-primary)',
+                  borderRadius: 'var(--radius-pill)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute' : 'Mute'}
+                  title={muted ? 'Unmute' : 'Mute'}
+                  className="btn-theme-secondary h-9 w-9 p-0 shrink-0"
+                >
+                  {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
+                <div className="flex items-center justify-center gap-[3px] h-10" aria-hidden="true">
+                  {WAVE_HEIGHTS.map((h, i) => (
+                    <span
+                      key={i}
+                      className="waveform-bar w-[3px]"
+                      style={{
+                        height: `${Math.round(h * 0.72)}px`,
+                        backgroundColor: 'var(--accent-mid)',
+                        borderRadius: 'var(--radius-pill)',
+                        animationDelay: `${(i % 7) * 95}ms`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => stopVoiceSession(false)}
+                  aria-label="End session"
+                  title="End session"
+                  className="btn-theme-primary h-9 w-9 p-0 shrink-0"
+                >
+                  <PhoneOff className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="w-full mt-16 h-[calc(100vh-4rem)] overflow-y-auto pt-24 pb-16"
+          >
+            {transcriptBox}
+          </div>
+          {showScrollDown && (
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              aria-label="Scroll to bottom"
+              title="Scroll to bottom"
+              className="btn-theme-secondary h-9 w-9 p-0 shadow-theme-card fixed bottom-5 left-1/2 -translate-x-1/2 z-20"
+            >
+              <ArrowDown className="w-4 h-4" />
+            </button>
+          )}
+        </section>
+      ) : (
+        /* TEXT VIEW: Full-height edge-to-edge scrollbar with floating top header & bottom composer */
+        <section className="flex-1 min-h-0 w-full flex flex-col relative">
+          <div
+            className="fixed top-0 left-0 right-2 pt-3.5 pb-4 px-4 text-center pointer-events-none z-10"
+            style={{ background: 'linear-gradient(to bottom, var(--bg-canvas) 78%, transparent)' }}
+          >
+            <div className="max-w-[520px] mx-auto">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)] mb-0.5">
+                IB Sales Agent · Text
+              </p>
+              <h1
+                title={latestUserMessage || 'How can I help?'}
+                className="font-display text-lg sm:text-[21px] font-semibold tracking-tight leading-snug text-[var(--ink-primary)] truncate"
+              >
+                {chatTitle}
+              </h1>
+            </div>
+          </div>
+
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="w-full mt-16 h-[calc(100vh-4rem)] overflow-y-auto pt-4 pb-52"
+          >
+            {transcriptBox}
+          </div>
+
+          <div
+            className="fixed bottom-0 left-0 right-2 pt-3 pb-4 space-y-2.5 pointer-events-none z-10"
+            style={{ background: 'linear-gradient(to top, var(--bg-canvas) 78%, transparent)' }}
+          >
+            <div className="pointer-events-auto relative space-y-2.5">
+            {showScrollDown && (
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                aria-label="Scroll to bottom"
+                title="Scroll to bottom"
+                className="btn-theme-secondary h-9 w-9 p-0 shadow-theme-card absolute -top-12 left-1/2 -translate-x-1/2 z-20"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
+            )}
+            {/* Quick-prompt chips */}
+            <div className="max-w-[820px] mx-auto px-4 sm:px-6 flex flex-wrap justify-center gap-2 w-full">
+              {QUICK_PROMPTS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => handleSend(chip)}
+                  disabled={sending}
+                  className="chip-theme max-w-full whitespace-normal text-center break-words"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            {/* Composer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSend();
+              }}
+              className="max-w-[820px] mx-auto px-4 sm:px-6 w-full min-w-0 flex items-center gap-2.5"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Type a message..."
+                aria-label="Type a message"
+                className="input-theme flex-1 min-w-0"
+                disabled={sending}
+              />
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                className="h-11 px-5 btn-theme-primary shrink-0"
+                style={{
+                  backgroundColor: input.trim() && !sending ? 'var(--brand-primary)' : 'var(--brand-disabled)',
+                  borderColor: input.trim() && !sending ? 'var(--brand-primary)' : 'var(--brand-disabled)',
+                  color: '#ffffff',
+                }}
+              >
+                <span>Send</span>
+                <ArrowUp className="w-4 h-4" />
+              </button>
+            </form>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
