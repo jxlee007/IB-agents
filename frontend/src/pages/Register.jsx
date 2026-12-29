@@ -63,7 +63,7 @@ export default function Register() {
           <div className="w-12 h-12 bg-[var(--surface-sage-tint)] dark:bg-[var(--surface-sage-tint)] border-2 border-black dark:border-[var(--accent-primary)] rounded-[var(--radius-inner)] flex items-center justify-center text-black dark:text-[var(--accent-primary)] mx-auto mb-3">
             <Shield className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-[var(--ink-primary)] tracking-tight">Create Account</h1>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] tracking-tight">Create Account</h1>
           <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-500 mt-1">
             Register your IB Agents portal membership
           </p>
@@ -83,7 +83,7 @@ export default function Register() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Apex Technologies"
-                  className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
+                  className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--brand-primary)] transition"
                 />
               </div>
             </div>
@@ -95,7 +95,7 @@ export default function Register() {
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition font-medium"
+                className="w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--brand-primary)] transition font-medium"
               >
                 <option value="customer">Customer (Portal)</option>
                 <option value="staff">Staff (Operational)</option>
@@ -116,7 +116,7 @@ export default function Register() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="billing@apex.com"
-                className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
+                className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--brand-primary)] transition"
               />
             </div>
           </div>
@@ -133,7 +133,7 @@ export default function Register() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Create a strong password"
-                className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
+                className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-[var(--surface-muted)] border-2 border-[var(--border-control)] rounded-[var(--radius-inner)] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--brand-primary)] transition"
               />
             </div>
 
@@ -164,7 +164,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-[44px] py-2.5 px-4 btn-theme-primary font-medium text-sm rounded-[var(--radius-inner)] shadow-theme-control transition flex items-center justify-center gap-2 disabled:opacity-50 mt-4"
+            className="w-full min-h-[44px] py-2.5 px-4 btn-theme-primary font-medium text-sm rounded-[var(--radius-pill)] shadow-theme-control transition flex items-center justify-center gap-2 disabled:opacity-50 mt-4"
           >
             <span>{loading ? 'Creating Account...' : 'Complete Registration'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -173,7 +173,7 @@ export default function Register() {
 
         <p className="mt-5 text-center text-xs text-neutral-600 dark:text-neutral-500">
           Already have an account?{' '}
-          <Link to="/login" className="text-black dark:text-[var(--accent-primary)] hover:text-black dark:hover:text-indigo-300 font-semibold underline min-h-[44px] inline-flex items-center">
+          <Link to="/login" className="text-black dark:text-[var(--accent-primary)] hover:text-black dark:hover:text-[var(--accent-primary)] font-semibold underline min-h-[44px] inline-flex items-center">
             Sign in
           </Link>
         </p>

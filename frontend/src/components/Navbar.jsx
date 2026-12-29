@@ -85,15 +85,13 @@ export default function Navbar({ user: propUser, onLogout: propOnLogout }) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16 gap-3">
-          {/* Terracotta 5-bar waveform brand mark + Source Serif 4 wordmark */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0 whitespace-nowrap min-h-[40px]">
-            <span className="brand-mark" aria-hidden="true">
-              <span style={{ height: '8px' }} />
-              <span style={{ height: '15px' }} />
-              <span style={{ height: '22px' }} />
-              <span style={{ height: '14px' }} />
-              <span style={{ height: '9px' }} />
-            </span>
+          {/* Bill icon + Source Serif 4 wordmark */}
+          <Link to="/" className="flex items-center gap-2 shrink-0 whitespace-nowrap min-h-[40px]">
+            <Receipt
+              className="w-5 h-5 shrink-0"
+              style={{ color: 'var(--accent-primary)' }}
+              aria-hidden="true"
+            />
             <span className="font-display text-[20px] font-bold tracking-tight text-[var(--ink-primary)] whitespace-nowrap">
               IB Agents
             </span>
@@ -218,13 +216,11 @@ export default function Navbar({ user: propUser, onLogout: propOnLogout }) {
                 style={{ borderBottom: 'var(--border-width) solid var(--border-subtle)' }}
               >
                 <div className="flex items-center gap-2">
-                  <span className="brand-mark" aria-hidden="true">
-                    <span style={{ height: '7px' }} />
-                    <span style={{ height: '14px' }} />
-                    <span style={{ height: '20px' }} />
-                    <span style={{ height: '13px' }} />
-                    <span style={{ height: '8px' }} />
-                  </span>
+                  <Receipt
+                    className="w-5 h-5 shrink-0"
+                    style={{ color: 'var(--accent-primary)' }}
+                    aria-hidden="true"
+                  />
                   <span className="font-display font-bold text-[var(--ink-primary)] text-base">
                     IB Agents
                   </span>
