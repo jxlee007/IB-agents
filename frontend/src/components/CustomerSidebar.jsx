@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Receipt, Sparkles, Repeat, Sun, Moon, LogOut, X, SquarePen, MessageSquare, Mic } from 'lucide-react';
+import { Receipt, Sparkles, Repeat, Sun, Moon, LogOut, X, SquarePen, MessageSquare, Mic, History } from 'lucide-react';
 import SegmentedTabs from './SegmentedTabs';
-import { logoutUser } from '../services/api';
+import { getAgentSessions, logoutUser } from '../services/api';
 import { useTheme } from '../utils/theme';
 import notify from '../services/notify';
 
@@ -16,9 +16,40 @@ export default function CustomerSidebar({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
   const [agentMode, setAgentMode] = useState('text'); // 'text' | 'voice'
+  const [sessions, setSessions] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
+
+  const loadSessions = async () => {
+    try {
+      const res = await getAgentSessions();
+      if (res.success && Array.isArray(res.data)) {
+        setSessions(res.data);
+      }
+    } catch {
+      // keep sidebar quiet on transient failure
+    }
+  };
+
+  useEffect(() => {
+    loadSessions();
+    const onSessionsUpdated = () => loadSessions();
+    const onActiveSession = (e) => setActiveSessionId(e.detail ?? null);
+    window.addEventListener('ib:sessions-updated', onSessionsUpdated);
+    window.addEventListener('ib:active-session', onActiveSession);
+    return () => {
+      window.removeEventListener('ib:sessions-updated', onSessionsUpdated);
+      window.removeEventListener('ib:active-session', onActiveSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hoverOpen || drawerOpen) {
+      loadSessions();
+    }
+  }, [hoverOpen, drawerOpen]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -61,19 +92,31 @@ export default function CustomerSidebar({ user, onLogout }) {
     }
   };
 
+  const handleSelectSession = (id) => {
+    setDrawerOpen(false);
+    setHoverOpen(false);
+    setActiveSessionId(id);
+    if (location.pathname !== '/ib-agent') {
+      navigate('/ib-agent');
+      setTimeout(() => window.dispatchEvent(new CustomEvent('ib:select-session', { detail: id })), 80);
+    } else {
+      window.dispatchEvent(new CustomEvent('ib:select-session', { detail: id }));
+    }
+  };
+
   const menuContent = (
-    <div className="flex flex-col flex-1 justify-between pt-4 min-h-0 select-none">
-      <div className="space-y-4">
+    <div className="flex flex-col flex-1 justify-between pt-4 min-h-0 select-none overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 space-y-4 overflow-hidden">
         <button
           type="button"
           onClick={handleNewChat}
-          className="btn-theme-secondary w-full h-10 justify-start px-3.5 gap-2.5 text-sm font-semibold"
+          className="btn-theme-secondary w-full h-10 shrink-0 justify-start px-3.5 gap-2.5 text-sm font-semibold"
         >
           <SquarePen className="w-4 h-4 shrink-0" />
-          <span>New chat</span>
+          <span>New session</span>
         </button>
 
-        <nav className="space-y-1.5" aria-label="Customer navigation">
+        <nav className="space-y-1.5 shrink-0" aria-label="Customer navigation">
           {CUSTOMER_LINKS.map((item) => {
             const Icon = item.icon;
             const active = location.pathname === item.path;
@@ -93,10 +136,45 @@ export default function CustomerSidebar({ user, onLogout }) {
             );
           })}
         </nav>
+
+        <div
+          className="flex flex-col flex-1 min-h-0 pt-3 overflow-hidden"
+          style={{ borderTop: '1px solid var(--border-subtle)' }}
+        >
+          <div className="flex items-center gap-1.5 px-2 pb-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--ink-muted)] shrink-0">
+            <History className="w-3 h-3" />
+            <span>Session history</span>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
+            {sessions.length === 0 ? (
+              <div className="px-2 py-2 text-xs text-[var(--ink-muted)]">No saved sessions yet.</div>
+            ) : (
+              sessions.map((s) => {
+                const isActive = activeSessionId === s.id && location.pathname === '/ib-agent';
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleSelectSession(s.id)}
+                    title={s.title || `Session #${s.id}`}
+                    className={`w-full text-left px-3 py-2 text-xs font-medium rounded-[var(--radius-inner)] truncate transition cursor-pointer ${
+                      isActive
+                        ? 'text-[var(--ink-primary)] font-semibold'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-pill-hover)]'
+                    }`}
+                    style={isActive ? { backgroundColor: 'var(--surface-sage-tint)' } : undefined}
+                  >
+                    {s.title || `Session #${s.id}`}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
 
       <div
-        className="pt-4 px-1"
+        className="pt-4 px-1 shrink-0"
         style={{ borderTop: '1px solid var(--border-subtle)' }}
       >
         <div className="text-xs font-semibold text-[var(--ink-primary)] truncate">
