@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from backend.app.core.config import settings
 from backend.app.core.database import create_tables
 from backend.app.core.tracing import configure_logging, current_trace_id, new_trace_id, trace_id_var
+from backend.app.services.agent_service import flush_langfuse
 from backend.app.services.scheduler_service import start_scheduler, stop_scheduler
 from backend.app.services.voice.adapters import close_http_client
 from backend.app.routes import (
@@ -25,13 +26,15 @@ logger = logging.getLogger(__name__)
 async def lifespan(application: FastAPI):
     """Validate security settings, create tables on startup, and optionally start scheduler."""
     settings.validate_security_settings()
-    logger.info("Creating database tables...")
-    create_tables()
-    logger.info("Tables ready.")
+    if settings.AUTO_CREATE_TABLES:
+        logger.info("Creating database tables...")
+        create_tables()
+        logger.info("Tables ready.")
     if settings.ENABLE_SCHEDULER:
         logger.info("Starting automated billing scheduler...")
         start_scheduler()
     yield
+    flush_langfuse()
     await close_http_client()
     if settings.ENABLE_SCHEDULER:
         logger.info("Stopping automated billing scheduler...")
@@ -135,7 +138,7 @@ app.include_router(invoices.router, prefix="/api")
 app.include_router(payments.router, prefix="/api")
 app.include_router(discounts.router, prefix="/api")
 app.include_router(quotation_templates.router, prefix="/api")
-app.include_router(variants.router)
+app.include_router(variants.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(agent.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")

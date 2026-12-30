@@ -13,7 +13,7 @@ from backend.app.schemas.variant import (
 from backend.app.services.auth_service import get_current_user, require_roles
 from backend.app.services import variant_service
 
-router = APIRouter(prefix="/api/products", tags=["Product Variants & Attributes"])
+router = APIRouter(prefix="/products", tags=["Product Variants & Attributes"])
 
 
 @router.post(
