@@ -12,6 +12,7 @@ from backend.app.models.agent import AgentMessage, AgentSession
 from backend.app.models.user import User
 from backend.app.services.agent_tools import (
     tool_calculate_quote,
+    tool_create_draft_subscription,
     tool_list_catalog,
     tool_list_invoices,
     tool_list_subscriptions,
@@ -75,8 +76,28 @@ def _extract_period(low: str) -> Optional[str]:
     return None
 
 
+def _currency_symbol(region: Optional[str]) -> str:
+    """Return display currency symbol for the customer's selected region."""
+    return {"US": "$", "EU": "€", "IN": "₹"}.get((region or "").upper(), "₹")
+
+
 def _extract_product_hint(low: str) -> Optional[str]:
     hints = [
+        "whatsapp invoice bot",
+        "whatsapp invoice",
+        "whatsapp",
+        "white-label pdf",
+        "sms alert",
+        "sso / saml",
+        "sso",
+        "saml",
+        "dedicated ip",
+        "priority sla",
+        "erp connector",
+        "payroll sync",
+        "migration engineering",
+        "extra 100gb",
+        "archive",
         "billing core",
         "revenue analytics",
         "audit shield",
@@ -88,11 +109,12 @@ def _extract_product_hint(low: str) -> Optional[str]:
         "analytics",
         "metering",
         "billing",
+        "belling",
         "enterprise",
     ]
     for h in hints:
         if h in low:
-            return h
+            return "billing" if h == "belling" else h
     return None
 
 
@@ -184,7 +206,7 @@ def _next_slot_question(slots: dict) -> tuple[Optional[str], str, str]:
         return (
             "seats",
             "Almost there — roughly how many seats do you need?",
-            "Roughly how many **seats** do you need? (Reply with a number, e.g. `5`.)",
+            "Roughly how many **seats** do you need? (Reply with a number, e.g. 5.)",
         )
     return (None, "", "")
 
@@ -195,23 +217,24 @@ def _format_slots_hint(slots: dict, next_slot: Optional[str]) -> str:
 
 
 def _format_quote_reply(q_res: dict) -> tuple[str, str]:
+    sym = _currency_symbol(q_res.get("region"))
     lines = [
         f"Quote for **{q_res['plan_name']}** (qty {q_res['quantity']}{', ' + q_res['region'] if q_res['region'] else ''}):",
-        f"- Base price: ₹{q_res['base_price']:,.2f}",
+        f"- Base price: {sym}{q_res['base_price']:,.2f}",
     ]
     if q_res["price_delta"]:
-        lines.append(f"- Region delta ({q_res['variant_sku']}): +₹{q_res['price_delta']:,.2f}")
-    lines.append(f"- Subtotal: ₹{q_res['subtotal']:,.2f}")
+        lines.append(f"- Region delta ({q_res['variant_sku']}): +{sym}{q_res['price_delta']:,.2f}")
+    lines.append(f"- Subtotal: {sym}{q_res['subtotal']:,.2f}")
     if q_res.get("discount_code"):
-        lines.append(f"- Discount ({q_res['discount_code']}): −₹{q_res['discount_amount']:,.2f}")
+        lines.append(f"- Discount ({q_res['discount_code']}): −{sym}{q_res['discount_amount']:,.2f}")
     elif q_res.get("discount_note"):
         lines.append(f"- Discount note: {q_res['discount_note']}")
-    lines.append(f"- Tax ({q_res['tax_rate']:.0f}%): ₹{q_res['tax_amount']:,.2f}")
-    lines.append(f"- **Total: ₹{q_res['total']:,.2f}**")
-    lines.append("\nHave a promo code like **SAVE20**? Share it and I'll recalculate your quote.")
+    lines.append(f"- Tax ({q_res['tax_rate']:.0f}%): {sym}{q_res['tax_amount']:,.2f}")
+    lines.append(f"- **Total: {sym}{q_res['total']:,.2f}**")
+    lines.append("\nHave a promo code like **SAVE20**? Share it, or ask me to **create a draft subscription**.")
     spoken = (
-        f"{q_res['plan_name']} for {q_res['quantity']} comes to ₹{q_res['total']:,.0f} with tax. "
-        "Have a promo code to apply?"
+        f"{q_res['plan_name']} for {q_res['quantity']} comes to {sym}{q_res['total']:,.0f} with tax. "
+        "Have a promo code, or want me to create a draft subscription?"
     )
     return "\n".join(lines), spoken
 
@@ -239,13 +262,31 @@ def _run_rule_based_tools(
     discount_code = code_match.group(1).upper() if code_match else None
     wants_quote = any(k in low for k in ("quote", "total", "estimate", "cost", "how much", "with code", "with promo"))
     wants_catalog = any(k in low for k in ("plan", "product", "catalog", "price", "tier", "compare"))
-    wants_subs = any(k in low for k in ("subscription", "sub ", "subs", "my sub"))
-    wants_invoices = bool(re.search(r"\b(?:invoice|invoices|bill|bills|due|overdue|owe)\b", low))
+    # Strict account-lookup regexes so sales phrases like "bill monthly", "WhatsApp Invoice Bot",
+    # or "subscribe for" never accidentally dump existing invoices/subscriptions mid-pitch.
+    wants_subs = bool(
+        re.search(
+            r"\b(?:my|show|list|view|check|existing|active|current)\s+(?:sub|subs|subscription|subscriptions)\b",
+            low,
+        )
+    )
+    wants_invoices = bool(
+        re.search(
+            r"\b(?:my|show|list|view|check|unpaid|paid|overdue|due)\s+(?:invoice|invoices|bill|bills)\b|\b(?:overdue|what do i owe|how much do i owe)\b",
+            low,
+        )
+    )
+    wants_create_draft = bool(
+        re.search(
+            r"\b(?:create|start|place|book|confirm|make)\s+(?:a\s+|the\s+|my\s+)?(?:draft|subscription|order)\b|\b(?:subscribe me|want to subscribe|would like to subscribe|go ahead and subscribe|yes[,\s]+subscribe)\b",
+            low,
+        )
+    )
     wants_discount = bool(code_match or any(k in low for k in ("discount", "promo", "coupon")))
 
     # Detect if current turn is answering one of the guided discovery slots
     is_slot_answer = bool(
-        not (wants_subs or wants_invoices or wants_discount)
+        not (wants_subs or wants_invoices or wants_discount or wants_create_draft)
         and (
             _extract_product_hint(low)
             or _extract_region(low)
@@ -254,10 +295,44 @@ def _run_rule_based_tools(
         )
     )
 
+    # Explicit confirmation to create a real DRAFT subscription in PostgreSQL
+    if wants_create_draft and product_hint and not wants_subs and not wants_invoices:
+        sub_res = tool_create_draft_subscription(
+            user=user,
+            db=db,
+            product_query=product_hint,
+            billing_period=billing_period or "monthly",
+            region=region,
+            quantity=slots["seats"] or 1,
+        )
+        if sub_res.get("ok"):
+            sym = _currency_symbol(sub_res.get("region"))
+            tool_calls.append(
+                {
+                    "tool_name": "create_draft_subscription",
+                    "summary": f"Created {sub_res['number']} (DRAFT) — {sub_res['plan_name']}",
+                    "data": sub_res,
+                }
+            )
+            parts.append(
+                f"Done! I created draft subscription **{sub_res['number']}** for **{sub_res['plan_name']}**:\n"
+                f"- Status: **DRAFT** (no charge made)\n"
+                f"- Quantity: {sub_res['quantity']}{', Region: ' + sub_res['region'] if sub_res['region'] else ''}\n"
+                f"- Unit price: {sym}{sub_res['unit_price']:,.2f} / {sub_res['billing_period']}\n\n"
+                "You can view it right now in **My Subscriptions** — our billing team can confirm it when you're ready."
+            )
+            spoken_parts.append(
+                f"Done! I created draft subscription {sub_res['number']} for {sub_res['plan_name']}. Check My Subscriptions on screen."
+            )
+        else:
+            parts.append(sub_res.get("reason", "Could not create draft subscription."))
+            spoken_parts.append("Tell me which plan you want first, and I'll create the draft subscription.")
+
     # All 4 slots filled (or explicit quote request with enough context) -> compute exact DB quote
     all_slots_ready = next_slot is None
-    if (wants_quote and (product_hint or region or discount_code or billing_period)) or (
-        all_slots_ready and is_slot_answer and not wants_subs and not wants_invoices
+    if not tool_calls and (
+        (wants_quote and (product_hint or region or discount_code or billing_period))
+        or (all_slots_ready and is_slot_answer and not wants_subs and not wants_invoices)
     ):
         quantity = slots["seats"] or 1
         q_res = tool_calculate_quote(
@@ -269,10 +344,11 @@ def _run_rule_based_tools(
             quantity=quantity,
         )
         if q_res.get("ok"):
+            sym = _currency_symbol(q_res.get("region"))
             tool_calls.append(
                 {
                     "tool_name": "calculate_quote",
-                    "summary": f"{q_res['plan_name']} total ₹{q_res['total']:,.2f}",
+                    "summary": f"{q_res['plan_name']} total {sym}{q_res['total']:,.2f}",
                     "data": q_res,
                 }
             )
@@ -293,10 +369,11 @@ def _run_rule_based_tools(
             }
         )
         if data["plans"]:
+            sym = _currency_symbol(region)
             region_label = {"IN": "India", "US": "US", "EU": "EU"}.get(region, "")
             scope = f" for {region_label}" if region_label else ""
             count = len(data["plans"])
-            lines = [f"- **{p['name']}** ({p['billing_period']}): ₹{p['price']:,.2f}" for p in data["plans"][:8]]
+            lines = [f"- **{p['name']}** ({p['billing_period']}): {sym}{p['price']:,.2f}" for p in data["plans"][:8]]
             heading = f"I found **{count} matching plans{scope}** (showing top {len(lines)}):"
             if next_slot:
                 parts.append(heading + "\n" + "\n".join(lines) + f"\n\n**Next step:** {next_visual}")
@@ -351,7 +428,42 @@ def _run_rule_based_tools(
             spoken_parts.append("Share a promo code like SAVE20 and I'll validate it for you.")
 
     if not parts:
-        if next_slot:
+        wants_greeting = bool(re.search(r"\b(?:hi|hello|hey|how are you|good morning|good afternoon|good evening)\b", low))
+        wants_services = bool(re.search(r"\b(?:what services|what do you offer|features|included|what would i get|what will i get|benefits)\b", low))
+        if wants_services:
+            if product_hint:
+                parts.append(
+                    f"With **{product_hint.title()}** on **IB Agents**, you get:\n"
+                    "- Automated recurring billing & tax-accurate PDF invoices\n"
+                    "- Strict subscription lifecycle controls & double-billing defense\n"
+                    "- Region-specific variants (**IN**, **US**, **EU**) & promo code rules\n"
+                    "- Maker-checker **Audit Flags** & customer resolution visibility\n\n"
+                    "Want me to apply a promo code or **create a draft subscription**?"
+                )
+                spoken_parts.append(
+                    f"With {product_hint}, you get automated billing, PDF invoices, promo codes, and audit checks. Want to create a draft subscription?"
+                )
+            else:
+                parts.append(
+                    "**IB Agents** is an Invoice & Billing SaaS platform offering:\n"
+                    "- **Automated Invoicing:** Recurring cycles, tax math, and PDF invoices\n"
+                    "- **Subscriptions & Add-ons:** WhatsApp Invoice Bot, SMS Alerts, SSO/SAML, Priority SLA\n"
+                    "- **Discounts & Quotes:** Real-time promo validation & region pricing (IN / US / EU)\n"
+                    "- **Audit & Governance:** Automated maker-checker anomaly detection\n\n"
+                    f"**Next step:** {next_visual if next_slot else 'Ask for a quote on any plan!'}"
+                )
+                spoken_parts.append(
+                    "We offer automated invoicing, subscriptions, discounts, and audit checks. Details are on screen — which goal matters most?"
+                )
+        elif wants_greeting:
+            parts.append(
+                "Doing great, thanks for asking! I'm **IB Sales Agent**.\n\n"
+                f"{next_visual if next_slot else 'How can I help with your billing plans today?'}"
+            )
+            spoken_parts.append(
+                f"Doing great, thanks for asking! {next_spoken if next_slot else 'How can I help with your billing plans today?'}"
+            )
+        elif next_slot:
             parts.append(
                 f"I'd love to recommend the best plan for you! To keep it short:\n\n{next_visual}\n\n"
                 "Or ask directly for **my subscriptions**, **my invoices**, or a **promo code** check."

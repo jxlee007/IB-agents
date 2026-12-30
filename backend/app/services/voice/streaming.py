@@ -113,7 +113,7 @@ class DeepgramStreamClient:
         on_interim: Callable[[str], Awaitable[None]],
         on_final: Callable[[str], Awaitable[None]],
         on_error: Optional[Callable[[Exception], Awaitable[None]]] = None,
-        endpointing_ms: int = 350,
+        endpointing_ms: int = 800,
     ):
         self.on_interim = on_interim
         self.on_final = on_final
@@ -140,7 +140,7 @@ class DeepgramStreamClient:
                 "smart_format": "true",
                 "interim_results": "true",
                 "endpointing": str(self.endpointing_ms),
-                "utterance_end_ms": "1000",
+                "utterance_end_ms": "1200",
             }
         )
         url = f"{DEEPGRAM_WS_URL}?{qs}"

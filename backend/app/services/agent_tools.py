@@ -248,3 +248,94 @@ def tool_validate_discount(code: str, db: Session) -> dict[str, Any]:
         logging.getLogger(__name__).warning("tool_validate_discount failed for %s: %s", normalized, exc)
         db.rollback()
         return {"valid": False, "code": normalized, "reason": "Could not validate discount code right now."}
+
+
+def tool_create_draft_subscription(
+    user: User,
+    db: Session,
+    product_query: str,
+    billing_period: str = "monthly",
+    region: Optional[str] = None,
+    quantity: int = 1,
+    tax_rate: Decimal = DEFAULT_TAX_RATE,
+) -> dict[str, Any]:
+    """Create a real DRAFT subscription in PostgreSQL using the existing subscription_service contract.
+
+    Safe for live demos: always creates in 'draft' status (never auto-confirms or charges).
+    """
+    from datetime import date as _date
+    from backend.app.schemas.subscription import SubscriptionCreate, SubscriptionLineCreate
+    from backend.app.services.subscription_service import create_subscription
+
+    bp = billing_period.strip().lower() if billing_period else "monthly"
+    q_low = (product_query or "").strip().lower()
+    if not q_low:
+        return {"ok": False, "reason": "Please specify which plan you want to subscribe to."}
+
+    plans = db.query(Plan).filter(Plan.is_active.is_(True), Plan.billing_period == bp).all()
+    if not plans:
+        plans = db.query(Plan).filter(Plan.is_active.is_(True)).all()
+
+    matched_plan: Optional[Plan] = None
+    matched_product: Optional[Product] = None
+    for pl in plans:
+        prod = db.query(Product).filter(Product.id == pl.product_id).first()
+        if q_low in pl.name.lower() or (prod and q_low in prod.name.lower()):
+            matched_plan = pl
+            matched_product = prod
+            break
+
+    if not matched_plan or not matched_product:
+        return {"ok": False, "reason": f"No active {bp} plan matched '{product_query}'."}
+
+    variant_id: Optional[int] = None
+    unit_price = _money(Decimal(str(matched_plan.price)))
+    if region:
+        reg = region.strip().upper()
+        variant = (
+            db.query(ProductVariant)
+            .filter(ProductVariant.product_id == matched_product.id, ProductVariant.is_active.is_(True))
+            .all()
+        )
+        for v in variant:
+            if f"-{reg}" in v.sku.upper() or reg in v.name.upper():
+                variant_id = v.id
+                unit_price = _money(unit_price + Decimal(str(v.price_delta)))
+                break
+
+    qty = max(1, int(quantity))
+    try:
+        payload = SubscriptionCreate(
+            customer_id=user.id,
+            plan_id=matched_plan.id,
+            start_date=_date.today(),
+            payment_terms="Net 15",
+            notes=f"Created via IB Sales Agent (draft, region={region or 'default'}, qty={qty})",
+            lines=[
+                SubscriptionLineCreate(
+                    product_id=matched_product.id,
+                    variant_id=variant_id,
+                    quantity=qty,
+                    unit_price=unit_price,
+                    tax_rate=tax_rate,
+                )
+            ],
+        )
+        sub = create_subscription(payload, db)
+        return {
+            "ok": True,
+            "subscription_id": sub.id,
+            "number": sub.number,
+            "status": sub.status,
+            "plan_name": matched_plan.name,
+            "product_name": matched_product.name,
+            "billing_period": matched_plan.billing_period,
+            "region": region,
+            "quantity": qty,
+            "unit_price": float(unit_price),
+        }
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("tool_create_draft_subscription failed: %s", exc)
+        db.rollback()
+        return {"ok": False, "reason": "Could not create the draft subscription right now."}
