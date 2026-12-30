@@ -1,10 +1,10 @@
 """Auth routes — registration, login, cookie-based refresh, and logout."""
-from fastapi import APIRouter, Depends, Request, Response, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, HTTPException, status
 from sqlalchemy.orm import Session
 from jose import JWTError
 
 from backend.app.core.config import settings
-from backend.app.core.database import get_db
+from backend.app.core.database import SessionLocal, get_db
 from backend.app.core.rate_limit import rate_limit
 from backend.app.core.security import create_access_token, create_refresh_token, decode_token
 from backend.app.schemas.auth import (
@@ -140,14 +140,23 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
     return ok(result, "Session refreshed.")
 
 
+def _dispatch_password_reset_bg(email: str) -> None:
+    """Runs password reset + email file/SMTP I/O off the request thread."""
+    bg_db = SessionLocal()
+    try:
+        request_password_reset(email, bg_db)
+    finally:
+        bg_db.close()
+
+
 @router.post(
     "/forgot-password",
     response_model=StandardResponse[dict],
     dependencies=[Depends(rate_limit("auth_forgot", max_requests=5, window_seconds=60))],
 )
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    """Initiates password reset flow. Returns 200 identically whether email exists or not."""
-    request_password_reset(payload.email, db)
+def forgot_password(payload: ForgotPasswordRequest, background_tasks: BackgroundTasks):
+    """Initiates password reset flow asynchronously. Returns 200 identically whether email exists or not."""
+    background_tasks.add_task(_dispatch_password_reset_bg, payload.email)
     return ok(
         {"dispatched": True},
         "If an account exists with this email address, a password reset link has been dispatched.",

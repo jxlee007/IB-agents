@@ -133,7 +133,9 @@ def generate_invoice(payload: GenerateInvoiceRequest, db: Session) -> Invoice:
         db.refresh(invoice)
         return invoice
 
-    if payload.discount_code:
+    is_postgres = db.bind is not None and db.bind.dialect.name == "postgresql"
+    if payload.discount_code and not is_postgres:
+        # SQLite lacks row-level SELECT ... FOR UPDATE; Postgres enforces locks natively in DB.
         with _discount_concurrency_lock:
             return _do_generate()
     return _do_generate()
