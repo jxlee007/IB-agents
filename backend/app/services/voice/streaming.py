@@ -9,6 +9,7 @@ import json
 import logging
 import time
 import uuid
+from collections import OrderedDict
 from typing import AsyncIterator, Awaitable, Callable, Optional
 from urllib.parse import urlencode
 
@@ -26,10 +27,20 @@ CARTESIA_SAMPLE_RATE = 24000
 DEEPGRAM_WS_URL = "wss://api.deepgram.com/v1/listen"
 DEEPGRAM_SAMPLE_RATE = 16000
 
-# Tiny in-memory cache for repeated short phrases (saves Cartesia free-tier chars)
+# Bounded LRU in-memory cache for repeated short phrases (saves Cartesia free-tier chars)
 _MAX_CACHE_ENTRIES = 32
 _MAX_CACHE_TEXT_LEN = 120
-_static_tts_cache: dict[str, bytes] = {}
+_static_tts_cache: OrderedDict[str, bytes] = OrderedDict()
+
+
+def _cache_put(key: str, value: bytes) -> None:
+    if not key or not value:
+        return
+    if key in _static_tts_cache:
+        _static_tts_cache.move_to_end(key)
+    _static_tts_cache[key] = value
+    while len(_static_tts_cache) > _MAX_CACHE_ENTRIES:
+        _static_tts_cache.popitem(last=False)
 
 
 def _cache_key(text: str) -> str:
@@ -40,6 +51,7 @@ async def stream_cartesia_tts(text: str) -> AsyncIterator[bytes]:
     """Yield raw PCM16 (24kHz mono) audio bytes as Cartesia generates them."""
     normalized = _cache_key(text)
     if normalized and normalized in _static_tts_cache:
+        _static_tts_cache.move_to_end(normalized)
         cached = _static_tts_cache[normalized]
         # Yield cached audio immediately in ~0.1s slices (4800 bytes @ 24kHz PCM16)
         chunk_size = 4800
@@ -89,8 +101,8 @@ async def stream_cartesia_tts(text: str) -> AsyncIterator[bytes]:
             if msg.get("done"):
                 break
 
-    if collected and normalized and len(_static_tts_cache) < _MAX_CACHE_ENTRIES:
-        _static_tts_cache[normalized] = bytes(collected)
+    if collected and normalized:
+        _cache_put(normalized, bytes(collected))
 
 
 class DeepgramStreamClient:
