@@ -332,16 +332,25 @@ async def voice_agent_ws(websocket: WebSocket):
                             {"type": "error", "message": f"Rate limit exceeded. Try again in {retry_after}s."}
                         )
                         return
-                    await _run_turn(
-                        user_text=final_text,
-                        msg_type="stream_audio",
-                        want_audio=stream_want_audio,
-                        stt_provider="deepgram",
-                        stt_fallback_used=False,
-                        stt_ms=0.0,
-                        t_start=time.perf_counter(),
-                        turn_trace_id=new_trace_id(None),
-                    )
+                    try:
+                        await asyncio.wait_for(
+                            _run_turn(
+                                user_text=final_text,
+                                msg_type="stream_audio",
+                                want_audio=stream_want_audio,
+                                stt_provider="deepgram",
+                                stt_fallback_used=False,
+                                stt_ms=0.0,
+                                t_start=time.perf_counter(),
+                                turn_trace_id=new_trace_id(None),
+                            ),
+                            timeout=settings.VOICE_TURN_TIMEOUT_SECONDS,
+                        )
+                    except asyncio.TimeoutError:
+                        logger.warning("voice.turn timed out after %ss", settings.VOICE_TURN_TIMEOUT_SECONDS)
+                        await _safe_send_json(
+                            {"type": "error", "message": "Voice turn timed out. Please try again."}
+                        )
 
             async def _on_final(text: str):
                 cleaned = text.strip()
