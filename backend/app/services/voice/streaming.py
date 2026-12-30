@@ -109,7 +109,9 @@ class DeepgramStreamClient:
         self.endpointing_ms = endpointing_ms
         self._ws = None
         self._reader_task: Optional[asyncio.Task] = None
+        self._keepalive_task: Optional[asyncio.Task] = None
         self._closed = False
+        self._last_activity = time.monotonic()
         self._buffer: list[str] = []
 
     @property
@@ -137,14 +139,33 @@ class DeepgramStreamClient:
             close_timeout=3,
         )
         self._closed = False
+        self._last_activity = time.monotonic()
         self._buffer.clear()
         self._reader_task = asyncio.create_task(self._read_loop())
+        self._keepalive_task = asyncio.create_task(self._keepalive_loop())
         logger.debug("DeepgramStreamClient connected (nova-3, linear16 %dHz)", DEEPGRAM_SAMPLE_RATE)
 
     async def send_audio(self, pcm_bytes: bytes) -> None:
         if not self._ws or self._closed or not pcm_bytes:
             return
+        self._last_activity = time.monotonic()
         await self._ws.send(pcm_bytes)
+
+    async def _keepalive_loop(self) -> None:
+        """Send Deepgram KeepAlive every ~5s when idle (prevents NET0001 10s disconnects)."""
+        try:
+            while not self._closed and self._ws is not None:
+                await asyncio.sleep(4.5)
+                if self._closed or self._ws is None:
+                    break
+                if time.monotonic() - self._last_activity >= 4.0:
+                    try:
+                        await self._ws.send(json.dumps({"type": "KeepAlive"}))
+                        self._last_activity = time.monotonic()
+                    except Exception:
+                        break
+        except asyncio.CancelledError:
+            return
 
     async def _flush_buffer(self) -> None:
         full_text = " ".join(part for part in self._buffer if part).strip()
@@ -192,6 +213,13 @@ class DeepgramStreamClient:
         if self._closed and self._ws is None:
             return
         self._closed = True
+        if self._keepalive_task is not None and not self._keepalive_task.done():
+            self._keepalive_task.cancel()
+            try:
+                await self._keepalive_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._keepalive_task = None
         if self._ws is not None:
             try:
                 await self._ws.send(json.dumps({"type": "CloseStream"}))

@@ -25,11 +25,12 @@ MAX_HISTORY_TURNS = 8
 MAX_SPOKEN_CHARS = 160
 
 SYSTEM_PROMPT = (
-    "You are IB Sales Agent for IB Agents. Be warm, brief, and consultative.\n"
+    "You are IB Sales Agent for IB Agents, an Invoice & Billing SaaS platform (NOT stock trading / NOT Interactive Brokers). "
+    "Be warm, brief, and consultative.\n"
     "Flow: 1) If goal, seats, or period are unclear, ask 1-2 short questions before pitching. "
     "2) When multiple plans match, pitch only 1-2 best fits (keep full lists in visual only). "
     "3) Use quote tool totals verbatim; never invent prices. End with one next step.\n"
-    'Return JSON only: {"spoken":"Headline only, 1-2 plain sentences, <=130 chars—NEVER read lists aloud; state count/region and refer to screen","visual":"brief scannable markdown"}.'
+    'Return JSON only: {"spoken":"Headline only, 1-2 plain sentences, <=130 chars—NEVER read lists aloud; state count/region and refer to screen","visual":"must include what you say in spoken plus brief scannable markdown details"}.'
 )
 
 
@@ -425,8 +426,16 @@ def _try_gemini_reply(
                 parsed = json.loads(cleaned)
                 visual = str(parsed.get("visual") or "").strip()
                 spoken = str(parsed.get("spoken") or "").strip()
-                if visual:
-                    return visual, _make_spoken_summary(spoken or visual, fallback_spoken), "gemini"
+                if spoken or visual:
+                    spoken_clean = _make_spoken_summary(spoken or visual, fallback_spoken)
+                    # Always ensure whatever the agent spoke aloud also appears in the UI transcript
+                    if not visual:
+                        ui_reply = spoken_clean
+                    elif spoken_clean and spoken_clean[:32].lower() not in visual.lower():
+                        ui_reply = f"{spoken_clean}\n\n{visual}"
+                    else:
+                        ui_reply = visual
+                    return ui_reply, spoken_clean, "gemini"
             except Exception as parse_exc:
                 logger.warning("Gemini JSON parse failed, using local fallback: %s", parse_exc)
                 # Never leak raw JSON or model thought fragments into the chat UI

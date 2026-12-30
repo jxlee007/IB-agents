@@ -13,11 +13,11 @@ import { createPcmPlayer, startPcmCapture } from '../utils/pcmAudio';
 import notify from '../services/notify';
 
 const QUICK_PROMPTS = [
-  'List plans',
-  'Quote IB Billing Core yearly US discount SAVE20',
-  'My subscriptions',
-  'My invoices',
-  'Check discount SAVE20',
+  { label: 'List plans', prompt: 'List plans' },
+  { label: 'Quote SAVE20', prompt: 'Quote IB Billing Core yearly US discount SAVE20' },
+  { label: 'My subscriptions', prompt: 'My subscriptions' },
+  { label: 'My invoices', prompt: 'My invoices' },
+  { label: 'Check discount SAVE20', prompt: 'Check discount SAVE20' },
 ];
 
 const WAVE_HEIGHTS = [
@@ -932,13 +932,14 @@ export default function IBAgentPage() {
           <div className="flex flex-wrap gap-1.5">
             {QUICK_PROMPTS.map((chip) => (
               <button
-                key={chip}
+                key={chip.label}
                 type="button"
-                onClick={() => handleSend(chip)}
+                onClick={() => handleSend(chip.prompt)}
+                title={chip.prompt}
                 disabled={sending}
-                className="chip-theme max-w-full whitespace-normal text-center break-words"
+                className="chip-theme max-w-full whitespace-nowrap"
               >
-                {chip}
+                {chip.label}
               </button>
             ))}
           </div>

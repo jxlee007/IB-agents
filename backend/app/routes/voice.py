@@ -87,6 +87,8 @@ async def voice_agent_ws(websocket: WebSocket):
     db = SessionLocal()
     dg_client: Optional[DeepgramStreamClient] = None
     turn_lock = asyncio.Lock()
+    active_tasks: set[asyncio.Task] = set()
+    warned_stt_down = False
     try:
         try:
             user = verify_access_token_and_user(token, db)
@@ -310,8 +312,9 @@ async def voice_agent_ws(websocket: WebSocket):
                 trace_id_var.reset(trace_token)
 
         async def _ensure_deepgram() -> Optional[DeepgramStreamClient]:
-            nonlocal dg_client
+            nonlocal dg_client, warned_stt_down
             if dg_client and dg_client.is_open:
+                warned_stt_down = False
                 return dg_client
             if not stt_router.is_available("deepgram"):
                 return None
@@ -319,9 +322,7 @@ async def voice_agent_ws(websocket: WebSocket):
             async def _on_interim(text: str):
                 await _safe_send_json({"type": "transcript_interim", "text": text})
 
-            async def _on_final(text: str):
-                if not text.strip():
-                    return
+            async def _handle_final_turn(final_text: str):
                 async with turn_lock:
                     allowed, retry_after = check_rate_limit(
                         f"ws_agent:{user.id}", max_requests=15, window_seconds=60
@@ -332,7 +333,7 @@ async def voice_agent_ws(websocket: WebSocket):
                         )
                         return
                     await _run_turn(
-                        user_text=text.strip(),
+                        user_text=final_text,
                         msg_type="stream_audio",
                         want_audio=stream_want_audio,
                         stt_provider="deepgram",
@@ -342,13 +343,30 @@ async def voice_agent_ws(websocket: WebSocket):
                         turn_trace_id=new_trace_id(None),
                     )
 
+            async def _on_final(text: str):
+                cleaned = text.strip()
+                if not cleaned:
+                    return
+                # Spawn task so Deepgram _read_loop() never blocks during LLM/TTS calls
+                task = asyncio.create_task(_handle_final_turn(cleaned))
+                active_tasks.add(task)
+                task.add_done_callback(active_tasks.discard)
+
             async def _on_error(exc: Exception):
+                nonlocal dg_client
+                dg_client = None
+                err_str = str(exc)
+                # Idle timeout (1011 / NET0001) is reconnectable — do NOT trigger 60s outage cooldown
+                if "NET0001" in err_str or "1011" in err_str or "timeout window" in err_str.lower():
+                    logger.info("[stt] deepgram idle timeout; will reconnect on next audio chunk")
+                    return
                 stt_router.record_failure("deepgram", exc)
 
             client = DeepgramStreamClient(on_interim=_on_interim, on_final=_on_final, on_error=_on_error)
             try:
                 await client.start()
                 dg_client = client
+                warned_stt_down = False
                 return dg_client
             except Exception as exc:
                 stt_router.record_failure("deepgram", exc)
@@ -371,6 +389,11 @@ async def voice_agent_ws(websocket: WebSocket):
                     client = await _ensure_deepgram()
                     if client:
                         await client.send_audio(pcm_bytes)
+                    elif not warned_stt_down:
+                        warned_stt_down = True
+                        await _safe_send_json(
+                            {"type": "error", "message": "Live speech recognition is temporarily unavailable — please type or retry shortly."}
+                        )
                     continue
                 raw_text = event.get("text")
                 if not raw_text:
@@ -462,6 +485,10 @@ async def voice_agent_ws(websocket: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
+        for task in list(active_tasks):
+            task.cancel()
+        if active_tasks:
+            await asyncio.gather(*active_tasks, return_exceptions=True)
         if dg_client is not None:
             await dg_client.close()
         db.close()
