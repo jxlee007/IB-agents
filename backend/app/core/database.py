@@ -90,8 +90,5 @@ def create_tables() -> None:
                 """,
             ])
         for sql in migrations:
-            try:
-                conn.execute(text(sql))
-            except Exception:
-                pass
+            conn.execute(text(sql))
         conn.commit()
