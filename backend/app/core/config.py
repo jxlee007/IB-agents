@@ -36,6 +36,8 @@ class Settings:
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     LOG_RESET_TOKENS: bool = os.getenv("LOG_RESET_TOKENS", "False").lower() in ("true", "1", "yes")
     MAX_WS_AUDIO_BYTES: int = int(os.getenv("MAX_WS_AUDIO_BYTES", str(2 * 1024 * 1024)))
+    VOICE_TURN_TIMEOUT_SECONDS: int = int(os.getenv("VOICE_TURN_TIMEOUT_SECONDS", "30"))
+    AUTO_CREATE_TABLES: bool = os.getenv("AUTO_CREATE_TABLES", "True").lower() in ("true", "1", "yes")
 
     # AI / Agent settings (optional; keys live only in backend/.env)
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
@@ -50,12 +52,14 @@ class Settings:
     SARVAM_API_KEY: str = os.getenv("SARVAM_API_KEY", "")
     VOICE_COOLDOWN_SECONDS: int = int(os.getenv("VOICE_COOLDOWN_SECONDS", "60"))
 
-    # CORS Origins allowed
+    # CORS Origins allowed (comma-separated in env)
     CORS_ORIGINS: list[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+        o.strip()
+        for o in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if o.strip()
     ]
 
 
