@@ -20,6 +20,7 @@ from backend.app.services.agent_tools import (
 
 logger = logging.getLogger(__name__)
 _genai_client = None
+_langfuse_client = None
 
 MAX_HISTORY_TURNS = 8
 MAX_SPOKEN_CHARS = 160
@@ -446,17 +447,40 @@ def _try_gemini_reply(
     return fallback_visual, fallback_spoken, "local-tools"
 
 
-def _log_langfuse(user: User, message: str, reply: str, mode: str, tool_calls: list[dict]) -> None:
+def _get_langfuse_client():
+    """Return a lazily initialized singleton Langfuse client (or None if disabled)."""
+    global _langfuse_client
     if not (settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY):
+        return None
+    if _langfuse_client is None:
+        try:
+            from langfuse import Langfuse  # type: ignore
+
+            _langfuse_client = Langfuse(
+                public_key=settings.LANGFUSE_PUBLIC_KEY,
+                secret_key=settings.LANGFUSE_SECRET_KEY,
+                host=settings.LANGFUSE_HOST,
+            )
+        except Exception as exc:
+            logger.debug("Langfuse init skipped: %s", exc)
+            return None
+    return _langfuse_client
+
+
+def flush_langfuse() -> None:
+    """Flush buffered Langfuse traces once during graceful shutdown."""
+    if _langfuse_client is not None:
+        try:
+            _langfuse_client.flush()
+        except Exception as exc:
+            logger.debug("Langfuse flush skipped: %s", exc)
+
+
+def _log_langfuse(user: User, message: str, reply: str, mode: str, tool_calls: list[dict]) -> None:
+    lf = _get_langfuse_client()
+    if lf is None:
         return
     try:
-        from langfuse import Langfuse  # type: ignore
-
-        lf = Langfuse(
-            public_key=settings.LANGFUSE_PUBLIC_KEY,
-            secret_key=settings.LANGFUSE_SECRET_KEY,
-            host=settings.LANGFUSE_HOST,
-        )
         trace = lf.trace(
             id=current_trace_id() if current_trace_id() != "-" else None,
             name="ib-agent-chat",
@@ -464,7 +488,6 @@ def _log_langfuse(user: User, message: str, reply: str, mode: str, tool_calls: l
             metadata={"mode": mode, "tools": [t["tool_name"] for t in tool_calls], "trace_id": current_trace_id()},
         )
         trace.update(input=message, output=reply)
-        lf.flush()
     except Exception as exc:
         logger.debug("Langfuse trace skipped: %s", exc)
 
