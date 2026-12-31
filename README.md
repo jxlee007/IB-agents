@@ -6,7 +6,9 @@
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-3.4-b35f3b?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 
-A full-stack **Subscription & Billing ERP** built with **React + FastAPI + PostgreSQL**, extended with an **RBAC-scoped `IB Sales Agent`** (text + live DB tools + voice fallback architecture) and a deterministic **Maker–Checker `Audit Agent`** with human-in-the-loop flag resolution.
+A full-stack **Invoice & Billing (`IB`) Subscription ERP** *(not investment banking)* — extended with an **RBAC-scoped `IB Sales Agent`** (text, live DB tools, and streaming voice fallback) and a deterministic **Maker–Checker `Audit Agent`**.
+
+> **One-line architecture:** `React 19 (Vite) → FastAPI (Routes → Schemas → Services → Models) → PostgreSQL`, with a streaming `/ws/agent` voice bridge and an advisory-locked billing/audit worker.
 
 ---
 
@@ -17,7 +19,7 @@ A full-stack **Subscription & Billing ERP** built with **React + FastAPI + Postg
 - **2-Option Per-Layer Voice Fallback Router:** Independent `LayerRouter` with 60s circuit-breaker cooldown (`VOICE_COOLDOWN_SECONDS`) exposing `GET /api/voice/status` and `WS /ws/agent` (JWT access-token auth):
   - **STT:** `Deepgram` (Nova-3) → `Sarvam` (`saarika:v2.5`)
   - **LLM:** `Gemini Flash` → `local-tools`
-  - **TTS:** `Cartesia` (`sonic-2`) → `Sarvam` (`bulbul:v2`)
+  - **TTS:** `Cartesia` (`sonic-latest`) → `Sarvam` (`bulbul:v3`)
 - **Maker–Checker `Audit Agent` (`admin` & `staff`):** Deterministic, idempotent integrity scans (`OVERDUE_UNPAID_INVOICE`, `INVOICE_TOTAL_MISMATCH`, `DISCOUNT_LIMIT_EXCEEDED`, `EXPIRED_DISCOUNT_ACTIVE`, `EXPIRED_SUBSCRIPTION_ACTIVE`) hooked into `APScheduler` and manageable via `/audit` (`Audit Flags` tab).
 - **Admin-Only Read-Only DB Viewer:** Built into `/audit` as a grouped `Audit Flags | DB Viewer` switch using an explicit table whitelist that excludes sensitive tables and columns (`password_reset_tokens`, `hashed_password`).
 - **Dual CSS-Variable Theme:** Toggle seamlessly between a warm forest/sage/terracotta light theme on `#FFFFFF` and an **AMOLED `#000000`** dark mirror (`Source Serif 4` + `Inter`).
@@ -158,6 +160,12 @@ backend\.venv\Scripts\pytest.exe backend\tests\test_agents.py backend\tests\test
 - **Backend (`backend/`):** **Render Web Service** (or Railway / Fly.io for always-on WebSockets) running `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`.
 - **Database:** **Render Postgres** or **Neon Serverless Postgres** with `ENABLE_SCHEDULER=True` on a single instance only.
 - **Required Prod Env Vars:** `DEBUG=False`, strong `SECRET_KEY` (≥ 32 chars), `DATABASE_URL`, `COOKIE_SECURE=True`, `CORS_ORIGINS`, `AUTO_CREATE_TABLES=False` (use Alembic).
+
+---
+
+## Open Design Question
+
+**Hybrid deterministic + LLM slot extraction vs. full tool-calling:** Right now, `IB Sales Agent` runs zero-token regex slot extraction first (`goal`, `period`, `seats`, with `region` pre-seeded from `user.region`) and falls back to a tiny structured Gemini call only on a miss. This keeps free-tier latency and TTS/LLM token costs low while guaranteeing exact DB math — *the open question is at what product/intent complexity switching to native multi-step tool-calling (with a Redis-backed `RateLimitBackend` for multi-instance scale) becomes cleaner than maintaining regex guards.*
 
 ---
 
