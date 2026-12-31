@@ -770,7 +770,7 @@ export default function IBAgentPage() {
             {interimText ? (
               <>
                 <div className="text-[10px] font-bold uppercase tracking-[0.06em] mb-1 text-right text-[var(--ink-secondary)]">
-                  You · listening
+                  Listening you
                 </div>
                 <p className="text-[13.5px] leading-relaxed text-[var(--ink-secondary)] italic whitespace-pre-wrap break-words m-0">
                   {interimText}

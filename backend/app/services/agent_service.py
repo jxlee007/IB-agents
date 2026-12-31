@@ -299,6 +299,67 @@ def _format_quote_reply(q_res: dict) -> tuple[str, str]:
     return "\n".join(lines), spoken
 
 
+def _try_gemini_extract_slot(message: str, missing_slot: str) -> Optional[object]:
+    """Layer 2 fallback: ask Gemini to extract one missing slot ONLY when regex misses."""
+    if not settings.GOOGLE_API_KEY or not missing_slot:
+        return None
+    low = (message or "").strip().lower()
+    if len(low) < 2 or re.fullmatch(r"(?:hi|hello|hey|thanks|thank you|ok|okay|yo|bye)[!.?]*", low):
+        return None
+
+    slot_specs = {
+        "seats": 'integer seat count (1-500) or null. Examples: "me and two teammates" -> 3, "half a dozen" -> 6, "a handful" -> 5.',
+        "region": 'one of "IN", "US", "EU", or null. Examples: "Berlin" -> "EU", "Mumbai" -> "IN", "New York" -> "US".',
+        "period": 'one of "monthly", "yearly", or null. Examples: "once a year" -> "yearly", "every month" -> "monthly".',
+        "goal": 'one of "billing", "analytics", "audit", "metering", or null.',
+    }
+    spec = slot_specs.get(missing_slot)
+    if not spec:
+        return None
+
+    try:
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+
+        global _genai_client
+        if _genai_client is None:
+            _genai_client = genai.Client(api_key=settings.GOOGLE_API_KEY)
+
+        prompt = (
+            f'Extract the "{missing_slot}" slot from the user reply as JSON {{"{missing_slot}": <value>}}.\n'
+            f"Allowed value: {spec}\n"
+            f'User reply: "{message.strip()[:200]}"\n'
+            "Return JSON only. If unclear, return null."
+        )
+        response = _genai_client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.0,
+                max_output_tokens=64,
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            ),
+        )
+        raw = (getattr(response, "text", None) or "").strip()
+        if not raw:
+            return None
+        parsed = json.loads(raw)
+        val = parsed.get(missing_slot) if isinstance(parsed, dict) else None
+        if missing_slot == "seats" and isinstance(val, (int, float)) and not isinstance(val, bool):
+            ival = int(val)
+            return ival if 1 <= ival <= 500 else None
+        if missing_slot == "region" and isinstance(val, str) and val.upper() in ("IN", "US", "EU"):
+            return val.upper()
+        if missing_slot == "period" and isinstance(val, str) and val.lower() in ("monthly", "yearly"):
+            return val.lower()
+        if missing_slot == "goal" and isinstance(val, str) and val.lower() in ("billing", "analytics", "audit", "metering"):
+            return val.lower()
+    except Exception as exc:
+        logger.debug("Layer 2 slot extractor skipped: %s", exc)
+    return None
+
+
 def _run_rule_based_tools(
     message: str,
     user: User,
@@ -367,6 +428,22 @@ def _run_rule_based_tools(
             or _extract_seats(low, expect_seats=expect_seats_now) is not None
         )
     )
+
+    # Layer 2 fallback: only call Gemini slot extractor when regex missed and we are awaiting a slot
+    if (
+        not is_slot_answer
+        and next_slot is not None
+        and not (wants_subs or wants_invoices or wants_discount or wants_create_draft or wants_quote or wants_catalog)
+    ):
+        recovered = _try_gemini_extract_slot(message, next_slot)
+        if recovered is not None:
+            slots[next_slot] = recovered
+            region = slots["region"]
+            billing_period = slots["period"]
+            product_hint = slots["goal"]
+            next_slot, next_spoken, next_visual = _next_slot_question(slots)
+            slots_hint = _format_slots_hint(slots, next_slot)
+            is_slot_answer = True
 
     # Explicit confirmation to create a real DRAFT subscription in PostgreSQL
     if wants_create_draft and product_hint and not wants_subs and not wants_invoices:
