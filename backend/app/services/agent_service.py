@@ -147,15 +147,31 @@ def _build_sliding_window(session_id: int, db: Session, limit: int = MAX_HISTORY
     return [{"role": r.role, "content": r.content[:400]} for r in rows]
 
 
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
+    "thirty": 30, "fifty": 50, "hundred": 100,
+}
+
+
 def _extract_seats(low: str) -> Optional[int]:
     m = re.search(r"\b(\d{1,3})\s*(?:seat|seats|user|users|unit|units|member|members|people|qty)\b", low)
     if m and int(m.group(1)) > 0:
         return int(m.group(1))
-    # Bare number answer (e.g. "5" or "10")
-    if re.fullmatch(r"\s*(\d{1,3})\s*", low):
-        val = int(low.strip())
+    # Word-number + seat keyword (e.g. "two seats", "five users")
+    word_pat = "|".join(_NUMBER_WORDS.keys())
+    wm = re.search(rf"\b({word_pat})\s*(?:seat|seats|user|users|unit|units|member|members|people)\b", low)
+    if wm:
+        return _NUMBER_WORDS[wm.group(1)]
+    # Bare digit or bare word-number answer (handles trailing punctuation from STT like "Two.")
+    cleaned = re.sub(r"[^a-z0-9]", "", low)
+    if re.fullmatch(r"\d{1,3}", cleaned):
+        val = int(cleaned)
         if val > 0:
             return val
+    if cleaned in _NUMBER_WORDS:
+        return _NUMBER_WORDS[cleaned]
     return None
 
 
@@ -259,7 +275,13 @@ def _run_rule_based_tools(
     billing_period = _extract_period(low) or slots["period"]
     product_hint = _extract_product_hint(low) or slots["goal"]
     code_match = re.search(r"\b(?:discount|promo|code|coupon)\s+([A-Za-z0-9_-]{3,24})", message, re.IGNORECASE)
-    discount_code = code_match.group(1).upper() if code_match else None
+    spoken_code_match = re.search(r"\b(save|flat|expired|overuse)[\s-]*(\d{1,4})\b", message, re.IGNORECASE)
+    if code_match:
+        discount_code = code_match.group(1).upper()
+    elif spoken_code_match:
+        discount_code = f"{spoken_code_match.group(1).upper()}{spoken_code_match.group(2)}"
+    else:
+        discount_code = None
     wants_quote = any(k in low for k in ("quote", "total", "estimate", "cost", "how much", "with code", "with promo"))
     wants_catalog = any(k in low for k in ("plan", "product", "catalog", "price", "tier", "compare"))
     # Strict account-lookup regexes so sales phrases like "bill monthly", "WhatsApp Invoice Bot",
@@ -278,11 +300,13 @@ def _run_rule_based_tools(
     )
     wants_create_draft = bool(
         re.search(
-            r"\b(?:create|start|place|book|confirm|make)\s+(?:a\s+|the\s+|my\s+)?(?:draft|subscription|order)\b|\b(?:subscribe me|want to subscribe|would like to subscribe|go ahead and subscribe|yes[,\s]+subscribe)\b",
+            r"\b(?:create|start|place|book|confirm|make)\s+(?:a\s+|an\s+|one\s+|the\s+|my\s+|this\s+)?(?:draft|subscription|order)\b"
+            r"|\b(?:subscribe me|want to subscribe|would like to subscribe|go ahead and subscribe|yes[,\s]+subscribe)\b"
+            r"|^\s*(?:create|create it|go ahead|yes[,\s]*create)\s*[.!?]*\s*$",
             low,
         )
     )
-    wants_discount = bool(code_match or any(k in low for k in ("discount", "promo", "coupon")))
+    wants_discount = bool(discount_code or any(k in low for k in ("discount", "promo", "coupon")))
 
     # Detect if current turn is answering one of the guided discovery slots
     is_slot_answer = bool(
@@ -373,14 +397,25 @@ def _run_rule_based_tools(
             region_label = {"IN": "India", "US": "US", "EU": "EU"}.get(region, "")
             scope = f" for {region_label}" if region_label else ""
             count = len(data["plans"])
-            lines = [f"- **{p['name']}** ({p['billing_period']}): {sym}{p['price']:,.2f}" for p in data["plans"][:8]]
-            heading = f"I found **{count} matching plans{scope}** (showing top {len(lines)}):"
-            if next_slot:
-                parts.append(heading + "\n" + "\n".join(lines) + f"\n\n**Next step:** {next_visual}")
-                spoken_parts.append(f"I found {count} plans{scope} on screen. {next_spoken}")
+            explicit_list_all = any(k in low for k in ("list plan", "all plan", "show plan", "show catalog", "list catalog"))
+            # Ask region BEFORE printing prices so customers never see wrong currency (₹ before US/EU)
+            if not region and not explicit_list_all:
+                parts.append(
+                    f"Great! I found **{count} matching plan{'s' if count != 1 else ''}**.\n\n"
+                    "**Next step:** Which region are you in — **India (IN)**, **US**, or **EU** — so I can show prices in your currency?"
+                )
+                spoken_parts.append(
+                    f"I found {count} matching plans. Which region are you in — India, US, or EU — so I can show prices in your currency?"
+                )
             else:
-                parts.append(heading + "\n" + "\n".join(lines) + "\n\nWant an exact quote for one of these?")
-                spoken_parts.append(f"I found {count} matching plans{scope} on screen. Want an exact quote?")
+                lines = [f"- **{p['name']}** ({p['billing_period']}): {sym}{p['price']:,.2f}" for p in data["plans"][:8]]
+                heading = f"I found **{count} matching plans{scope}** (showing top {len(lines)}):"
+                if next_slot:
+                    parts.append(heading + "\n" + "\n".join(lines) + f"\n\n**Next step:** {next_visual}")
+                    spoken_parts.append(f"I found {count} plans{scope} on screen. {next_spoken}")
+                else:
+                    parts.append(heading + "\n" + "\n".join(lines) + "\n\nWant an exact quote for one of these?")
+                    spoken_parts.append(f"I found {count} matching plans{scope} on screen. Want an exact quote?")
         elif next_slot:
             parts.append(f"Got it! Let's narrow down the best option.\n\n{next_visual}")
             spoken_parts.append(next_spoken)
@@ -411,7 +446,7 @@ def _run_rule_based_tools(
             spoken_parts.append("No invoices found for your account.")
 
     if wants_discount and not any(tc["tool_name"] == "calculate_quote" for tc in tool_calls):
-        if code_match:
+        if discount_code:
             res = tool_validate_discount(discount_code, db)
             tool_calls.append({"tool_name": "validate_discount", "summary": f"Checked {res['code']}", "data": res})
             if res.get("valid"):
@@ -470,8 +505,30 @@ def _run_rule_based_tools(
             )
             spoken_parts.append(next_spoken)
         else:
-            parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
-            spoken_parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
+            # All 4 slots are already known — show the customer's exact quote instead of a generic prompt
+            q_res = tool_calculate_quote(
+                db,
+                product_query=product_hint or "billing",
+                billing_period=billing_period or "monthly",
+                region=region,
+                discount_code=discount_code,
+                quantity=slots["seats"] or 1,
+            )
+            if q_res.get("ok"):
+                sym = _currency_symbol(q_res.get("region"))
+                tool_calls.append(
+                    {
+                        "tool_name": "calculate_quote",
+                        "summary": f"{q_res['plan_name']} total {sym}{q_res['total']:,.2f}",
+                        "data": q_res,
+                    }
+                )
+                q_visual, q_spoken = _format_quote_reply(q_res)
+                parts.append(q_visual)
+                spoken_parts.append(q_spoken)
+            else:
+                parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
+                spoken_parts.append("Ask me about plans, quotes, subscriptions, invoices, or promo codes.")
 
     visual_reply = "\n\n".join(parts)
     spoken_reply = " ".join(spoken_parts[:1]) if spoken_parts else _make_spoken_summary(visual_reply)
@@ -542,9 +599,11 @@ def _try_gemini_reply(
                 if spoken or visual:
                     spoken_clean = _make_spoken_summary(spoken or visual, fallback_spoken)
                     # Always ensure whatever the agent spoke aloud also appears in the UI transcript
+                    norm_spoken = re.sub(r"[^a-z0-9]+", "", spoken_clean[:28].lower())
+                    norm_visual = re.sub(r"[^a-z0-9]+", "", visual.lower())
                     if not visual:
                         ui_reply = spoken_clean
-                    elif spoken_clean and spoken_clean[:32].lower() not in visual.lower():
+                    elif norm_spoken and norm_spoken not in norm_visual:
                         ui_reply = f"{spoken_clean}\n\n{visual}"
                     else:
                         ui_reply = visual
@@ -618,6 +677,8 @@ def chat_with_agent(
         session = create_session(user, db, title=short_title or "New IB Agent Session")
 
     history = _build_sliding_window(session.id, db, limit=MAX_HISTORY_TURNS)
+    # Wider window strictly for zero-token Python slot memory so long chats never forget earlier slots
+    slot_history = _build_sliding_window(session.id, db, limit=40)
 
     user_msg = AgentMessage(session_id=session.id, role="user", content=message.strip())
     db.add(user_msg)
@@ -627,7 +688,7 @@ def chat_with_agent(
     with trace_span("agent.chat", user_id=user.id, role=user.role, session_id=session.id):
         with trace_span("agent.tools", session_id=session.id):
             fallback_visual, fallback_spoken, tool_calls, slots_hint = _run_rule_based_tools(
-                message, user, db, history=history
+                message, user, db, history=slot_history
             )
         with trace_span("agent.llm", session_id=session.id, tool_count=len(tool_calls)):
             reply_text, spoken_reply, mode = _try_gemini_reply(

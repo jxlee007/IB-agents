@@ -39,7 +39,33 @@ function renderFormattedText(text) {
   const parts = String(text ?? '').split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={idx} className="font-semibold text-[var(--ink-primary)]">{part.slice(2, -2)}</strong>;
+      const inner = part.slice(2, -2);
+      const lower = inner.trim().toLowerCase();
+      if (lower === 'my subscriptions' || lower === 'subscriptions') {
+        return (
+          <Link
+            key={idx}
+            to="/subscriptions"
+            className="font-semibold underline underline-offset-2 hover:opacity-80 transition"
+            style={{ color: 'var(--accent-primary)' }}
+          >
+            {inner} →
+          </Link>
+        );
+      }
+      if (lower === 'my invoices' || lower === 'invoices') {
+        return (
+          <Link
+            key={idx}
+            to="/invoices"
+            className="font-semibold underline underline-offset-2 hover:opacity-80 transition"
+            style={{ color: 'var(--accent-primary)' }}
+          >
+            {inner} →
+          </Link>
+        );
+      }
+      return <strong key={idx} className="font-semibold text-[var(--ink-primary)]">{inner}</strong>;
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
