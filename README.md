@@ -1,3 +1,34 @@
+# IB Agents — Subscription & Billing ERP
+
+## Base Software Feature Flow Videos (`.webm`)
+
+Subtitle-free, non-destructive walkthroughs of the core base software (no AI Sales Agent / no Audit Agent usage), recorded at `1280×720` VP9 via Playwright (`scripts/record_flows.py`).
+
+| Video | Role / Scope | Flow Covered |
+|---|---|---|
+| [01_auth_flow.webm](docs/videos/01_auth_flow.webm) | **Public / Auth** | Login page, Forgot Password modal, Register page with live password policy checks & role selector |
+| [02_admin_flow.webm](docs/videos/02_admin_flow.webm) | **Admin** (`admin@ibauditagent.com`) | Dashboard KPIs, Products & Plans (filters + Add Product modal), Subscriptions (filters + New Subscription modal), Invoices (filters, Overdue + Generate modal), Payments Log search, Theme toggle |
+| [03_staff_flow.webm](docs/videos/03_staff_flow.webm) | **Staff** (`staff@ibauditagent.com`) | Dashboard (no admin CTA), Products (view-only), Subscriptions, Invoices (overdue filter), Payments Log |
+| [04_customer_flow.webm](docs/videos/04_customer_flow.webm) | **Customer** (`customer@ibauditagent.com`) | My Subscriptions, My Invoices (+ preview modal), RBAC redirect check from `/payments` |
+
+> **Re-record anytime** (with backend on `8000` and frontend on `5173`):
+> ```bat
+> backend\.venv\Scripts\python.exe scripts\record_flows.py
+> ```
+
+---
+
+## Deployment Strategy (Summary)
+
+Recommended production topology keeping `httpOnly` `SameSite=Lax` auth cookies working seamlessly:
+
+- **Frontend (`frontend/`):** **Vercel** (React + Vite static build) with `vercel.json` rewriting `/api/*` → backend URL so cookies stay same-origin (no changes needed to `BASE_URL = ''` in `frontend/src/services/api.js`).
+- **Backend (`backend/`):** **Render Web Service** (Python / FastAPI via `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`). *(Alternative: Railway or Fly.io if you need always-on WebSockets without cold starts.)*
+- **Database:** **Render Postgres** or **Neon Serverless Postgres** (PostgreSQL 16/18 with `alembic upgrade head`).
+- **Critical Production Env Vars:** `DEBUG=False`, strong `SECRET_KEY` (≥ 32 chars), `DATABASE_URL`, `COOKIE_SECURE=True`, `FRONTEND_URL`, `CORS_ORIGINS`, `AUTO_CREATE_TABLES=False` (use Alembic).
+
+---
+
 Here is your Learning-Driven Project Scope & Requirements Specification.
 It is structured specifically so that you understand the "why" and data flow behind every module before writing prompts, allowing you to direct AI coding tools surgically instead of letting them generate sprawling, unexplainable code.
 
