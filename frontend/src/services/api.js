@@ -271,26 +271,38 @@ export async function cancelMySubscription(id) {
 }
 
 export async function downloadInvoicePdf(id, region = '', isPaid = false) {
-  const headers = {};
-  const token = getAuthToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   const query = region ? `?region=${encodeURIComponent(region)}` : '';
-  const response = await fetch(`${BASE_URL}/api/invoices/${id}/pdf${query}`, {
-    headers,
-    credentials: 'include',
-  });
+  const url = `${BASE_URL}/api/invoices/${id}/pdf${query}`;
+
+  const fetchWithToken = (tok) => {
+    const headers = {};
+    if (tok) headers['Authorization'] = `Bearer ${tok}`;
+    return fetch(url, { headers, credentials: 'include' });
+  };
+
+  let token = getAuthToken();
+  if (!token) {
+    token = await silentRefreshToken();
+  }
+  let response = await fetchWithToken(token);
+  if (response.status === 401) {
+    const newToken = await silentRefreshToken();
+    if (newToken) {
+      response = await fetchWithToken(newToken);
+    }
+  }
   if (!response.ok) {
     throw new Error(`Could not download PDF (${response.status}).`);
   }
   const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
+  const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = url;
+  link.href = blobUrl;
   link.download = `${isPaid ? 'receipt' : 'invoice'}-${id}.pdf`;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  URL.revokeObjectURL(blobUrl);
 }
 
 // ── Payments ────────────────────────────────────────────────────────────────
