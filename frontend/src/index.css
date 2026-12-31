@@ -348,8 +348,19 @@ html.dark :focus-visible {
   border-radius: var(--radius-pill);
 }
 
-/* Clean receipt printing: show ONLY #printable-receipt in black on white */
+/* Clean receipt printing: force high-contrast light variables even in dark mode */
 @media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    color: #161e1a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   body * {
     visibility: hidden !important;
   }
@@ -358,6 +369,17 @@ html.dark :focus-visible {
     visibility: visible !important;
   }
   #printable-receipt {
+    --bg-canvas: #ffffff !important;
+    --surface-card: #ffffff !important;
+    --surface-muted: #f6f6ee !important;
+    --surface-empty: #f5f4f0 !important;
+    --surface-sage-tint: #dfe6de !important;
+    --ink-primary: #161e1a !important;
+    --ink-secondary: #3f4742 !important;
+    --ink-muted: #5c645e !important;
+    --ink-inverse: #ffffff !important;
+    --border-subtle: #d8d7cf !important;
+    --border-control: #b7bab2 !important;
     position: fixed !important;
     inset: 0 !important;
     width: 100% !important;
@@ -365,9 +387,23 @@ html.dark :focus-visible {
     margin: 0 !important;
     padding: 24px !important;
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #161e1a !important;
     border: none !important;
     box-shadow: none !important;
+  }
+  #printable-receipt * {
+    color: #161e1a !important;
+    border-color: #d8d7cf !important;
+    box-shadow: none !important;
+  }
+  #printable-receipt .print-totals-box,
+  #printable-receipt [style*="var(--surface-muted)"] {
+    background-color: #f6f6ee !important;
+  }
+  #printable-receipt span[class*="uppercase"] {
+    background-color: #dfe6de !important;
+    color: #161e1a !important;
+    border-color: #2f4539 !important;
   }
   .no-print {
     display: none !important;
