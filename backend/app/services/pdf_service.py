@@ -165,46 +165,94 @@ def render_invoice_pdf(invoice, region: Optional[str] = None) -> bytes:
     story.append(header_table)
     story.append(Spacer(1, 14))
 
-    table_data = [
-        [
-            Paragraph("Item Description", header_style),
-            Paragraph("Qty", ParagraphStyle("ThCenter", parent=header_style, alignment=1)),
-            Paragraph(f"Unit Price ({sym.strip()})", ParagraphStyle("ThRight", parent=header_style, alignment=2)),
-            Paragraph(f"Discount ({sym.strip()})", ParagraphStyle("ThRight", parent=header_style, alignment=2)),
-            Paragraph("Tax Rate", ParagraphStyle("ThRight", parent=header_style, alignment=2)),
-            Paragraph(f"Line Total ({sym.strip()})", ParagraphStyle("ThRight", parent=header_style, alignment=2)),
+    # 2. Collect line items with fallback to subscription lines / plan so Product Name is never blank
+    raw_lines = list(getattr(invoice, "lines", None) or [])
+    items_to_render: list[dict[str, str]] = []
+    if raw_lines:
+        for line in raw_lines:
+            prod = getattr(line, "product", None)
+            prod_name = getattr(prod, "name", "") if prod else ""
+            desc = getattr(line, "description", "") or ""
+            label = prod_name if not desc else (f"{prod_name} — {desc}" if prod_name and prod_name.lower() not in desc.lower() else desc)
+            items_to_render.append({
+                "name": label or "Subscription Service",
+                "qty": str(getattr(line, "quantity", 1)),
+                "unit_price": f"{sym}{Decimal(str(getattr(line, 'unit_price', 0))):.2f}",
+                "discount": f"{sym}{Decimal(str(getattr(line, 'discount_amount', 0))):.2f}",
+                "tax_rate": f"{Decimal(str(getattr(line, 'tax_rate', 0)))}%",
+                "amount": f"{sym}{Decimal(str(getattr(line, 'amount', 0))):.2f}",
+            })
+    else:
+        sub = getattr(invoice, "subscription", None)
+        sub_lines = list(getattr(sub, "lines", None) or []) if sub else []
+        if sub_lines:
+            for sl in sub_lines:
+                prod = getattr(sl, "product", None)
+                prod_name = getattr(prod, "name", "") if prod else ""
+                desc = getattr(sl, "description", "") or ""
+                label = prod_name if not desc else (f"{prod_name} — {desc}" if prod_name and prod_name.lower() not in desc.lower() else desc)
+                items_to_render.append({
+                    "name": label or "Subscription Service",
+                    "qty": str(getattr(sl, "quantity", 1)),
+                    "unit_price": f"{sym}{Decimal(str(getattr(sl, 'unit_price', 0))):.2f}",
+                    "discount": f"{sym}0.00",
+                    "tax_rate": f"{Decimal(str(getattr(sl, 'tax_rate', 0)))}%",
+                    "amount": f"{sym}{Decimal(str(getattr(sl, 'amount', 0))):.2f}",
+                })
+        else:
+            plan = getattr(sub, "plan", None) if sub else None
+            plan_prod = getattr(plan, "product", None) if plan else None
+            plan_name = getattr(plan, "name", "") if plan else ""
+            prod_name = getattr(plan_prod, "name", "") if plan_prod else ""
+            label = " — ".join(p for p in (prod_name, plan_name) if p) or f"Subscription ({billing_period})"
+            items_to_render.append({
+                "name": label,
+                "qty": "1",
+                "unit_price": f"{sym}{Decimal(str(getattr(invoice, 'subtotal', 0))):.2f}",
+                "discount": f"{sym}0.00",
+                "tax_rate": "Included" if Decimal(str(getattr(invoice, "tax_amount", 0))) > 0 else "0%",
+                "amount": f"{sym}{Decimal(str(getattr(invoice, 'total', 0))):.2f}",
+            })
+
+    # Render spacious line-item cards: ONLY 2 pieces of info per row
+    kv_label_style = ParagraphStyle("KvLabel", parent=cell_style, fontName="Helvetica-Bold", fontSize=9, leading=13, textColor=muted)
+    kv_val_style = ParagraphStyle("KvVal", parent=cell_style, fontName="Helvetica", fontSize=9.5, leading=13, textColor=ink)
+
+    for idx, item in enumerate(items_to_render, start=1):
+        block_data = [
+            [
+                Paragraph(f"ITEM #{idx}", header_style),
+                Paragraph(f"<b>{item['amount']}</b>", ParagraphStyle("ItemAmt", parent=header_style, alignment=2)),
+            ],
+            [
+                Paragraph("<b>Product / Service</b>", kv_label_style),
+                Paragraph(f"<b>{item['name']}</b>", kv_val_style),
+            ],
+            [
+                Paragraph(f"<b>Quantity:</b> {item['qty']}", kv_val_style),
+                Paragraph(f"<b>Unit Price:</b> {item['unit_price']}", ParagraphStyle("KvR1", parent=kv_val_style, alignment=2)),
+            ],
+            [
+                Paragraph(f"<b>Discount:</b> {item['discount']}", kv_val_style),
+                Paragraph(f"<b>Tax Rate ({prof['tax_label']}):</b> {item['tax_rate']}", ParagraphStyle("KvR2", parent=kv_val_style, alignment=2)),
+            ],
         ]
-    ]
-
-    for line in getattr(invoice, "lines", []) or []:
-        desc = getattr(line, "description", "") or "Subscription Service"
-        qty = str(getattr(line, "quantity", 1))
-        unit_price = f"{Decimal(str(getattr(line, 'unit_price', 0))):.2f}"
-        discount = f"{Decimal(str(getattr(line, 'discount_amount', 0))):.2f}"
-        tax_rate = f"{Decimal(str(getattr(line, 'tax_rate', 0)))}%"
-        amount = f"{Decimal(str(getattr(line, 'amount', 0))):.2f}"
-        table_data.append([
-            Paragraph(desc, cell_style),
-            Paragraph(qty, ParagraphStyle("TdCenter", parent=cell_style, alignment=1)),
-            Paragraph(unit_price, cell_right_style),
-            Paragraph(discount, cell_right_style),
-            Paragraph(tax_rate, cell_right_style),
-            Paragraph(amount, cell_right_style),
-        ])
-
-    lines_table = Table(table_data, colWidths=[2.6 * inch, 0.6 * inch, 1.1 * inch, 1.0 * inch, 0.9 * inch, 1.4 * inch])
-    lines_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), forest),
-        ("ALIGN", (0, 0), (-1, 0), "LEFT"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.HexColor("#f6f6ee"), colors.white]),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.5, colors.HexColor("#e4e3dc")),
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#d8d7cf")),
-    ]))
-    story.append(lines_table)
-    story.append(Spacer(1, 12))
+        item_table = Table(block_data, colWidths=[3.8 * inch, 3.8 * inch])
+        item_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), forest),
+            ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#f6f6ee")),
+            ("BACKGROUND", (0, 2), (-1, -1), colors.white),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 7),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ("LINEBELOW", (0, 1), (-1, -2), 0.5, colors.HexColor("#e4e3dc")),
+            ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#d8d7cf")),
+        ]))
+        story.append(item_table)
+        story.append(Spacer(1, 10))
+    story.append(Spacer(1, 6))
 
     subtotal_val = f"{Decimal(str(getattr(invoice, 'subtotal', 0))):.2f}"
     tax_val = f"{Decimal(str(getattr(invoice, 'tax_amount', 0))):.2f}"
