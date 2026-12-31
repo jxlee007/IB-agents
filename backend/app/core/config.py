@@ -6,8 +6,9 @@ from dotenv import load_dotenv
 # Base directory for the backend
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
-# Load .env file
+# Load .env file (local backend/.env, plus Render Secret File fallback if present)
 load_dotenv(BASE_DIR / ".env")
+load_dotenv(Path("/etc/secrets/.env"), override=False)
 
 
 class Settings:
