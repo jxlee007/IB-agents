@@ -150,20 +150,35 @@ def _build_sliding_window(session_id: int, db: Session, limit: int = MAX_HISTORY
 _NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
-    "thirty": 30, "fifty": 50, "hundred": 100,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
 }
 
 
-def _extract_seats(low: str) -> Optional[int]:
+def _extract_seats(low: str, expect_seats: bool = False) -> Optional[int]:
     m = re.search(r"\b(\d{1,3})\s*(?:seat|seats|user|users|unit|units|member|members|people|qty)\b", low)
     if m and int(m.group(1)) > 0:
         return int(m.group(1))
     # Word-number + seat keyword (e.g. "two seats", "five users")
     word_pat = "|".join(_NUMBER_WORDS.keys())
-    wm = re.search(rf"\b({word_pat})\s*(?:seat|seats|user|users|unit|units|member|members|people)\b", low)
+    wm = re.search(rf"\b({word_pat})\s*(?:seat|seats|user|users|unit|units|member|members|people|qty)\b", low)
     if wm:
         return _NUMBER_WORDS[wm.group(1)]
+    # Natural spoken lead-ins (e.g. "around three", "I said three", "about 5", "make it ten")
+    lead_pat = r"(?:around|about|roughly|maybe|probably|just|only|like|say|said|need|want|make it|we have|team of|group of|for|get|is|be)"
+    lm = re.search(rf"\b{lead_pat}\s+(?:around|about|roughly|like)?\s*(\d{{1,3}}|{word_pat})\b", low)
+    if lm:
+        raw = lm.group(1)
+        val = int(raw) if raw.isdigit() else _NUMBER_WORDS.get(raw, 0)
+        if val > 0:
+            return val
+    # Common spoken phrases
+    if re.search(r"\b(?:a\s+)?couple\b", low) and expect_seats:
+        return 2
+    if re.search(r"\b(?:a\s+)?few\b", low) and expect_seats:
+        return 3
     # Bare digit or bare word-number answer (handles trailing punctuation from STT like "Two.")
     cleaned = re.sub(r"[^a-z0-9]", "", low)
     if re.fullmatch(r"\d{1,3}", cleaned):
@@ -172,15 +187,24 @@ def _extract_seats(low: str) -> Optional[int]:
             return val
     if cleaned in _NUMBER_WORDS:
         return _NUMBER_WORDS[cleaned]
+    # When the agent specifically just asked for seats, accept any standalone number/word (e.g. "I think three please")
+    if expect_seats:
+        dm = re.search(r"\b(\d{1,3})\b", low)
+        if dm and int(dm.group(1)) > 0:
+            return int(dm.group(1))
+        em = re.search(rf"\b({word_pat})\b", low)
+        if em:
+            return _NUMBER_WORDS[em.group(1)]
     return None
 
 
 def _extract_sales_slots(history: list[dict[str, str]], message: str) -> dict:
     """Zero-token deterministic slot extractor merging past user turns with current message."""
     slots: dict = {"goal": None, "region": None, "period": None, "seats": None}
-    user_texts = [h["content"] for h in history if h.get("role") == "user"] + [message]
-    for txt in user_texts:
-        low = (txt or "").lower()
+    for h in history:
+        if h.get("role") != "user":
+            continue
+        low = (h.get("content") or "").lower()
         goal = _extract_product_hint(low)
         if goal:
             slots["goal"] = goal
@@ -193,6 +217,26 @@ def _extract_sales_slots(history: list[dict[str, str]], message: str) -> dict:
         seats = _extract_seats(low)
         if seats is not None:
             slots["seats"] = seats
+
+    # Current message: if the previous assistant turn asked for seats, relax matching
+    last_assistant = next(
+        (h.get("content", "").lower() for h in reversed(history) if h.get("role") == "assistant"),
+        "",
+    )
+    expect_seats = "seat" in last_assistant or "how many" in last_assistant
+    low = (message or "").lower()
+    goal = _extract_product_hint(low)
+    if goal:
+        slots["goal"] = goal
+    region = _extract_region(low)
+    if region:
+        slots["region"] = region
+    period = _extract_period(low)
+    if period:
+        slots["period"] = period
+    seats = _extract_seats(low, expect_seats=expect_seats)
+    if seats is not None:
+        slots["seats"] = seats
     return slots
 
 
@@ -309,13 +353,18 @@ def _run_rule_based_tools(
     wants_discount = bool(discount_code or any(k in low for k in ("discount", "promo", "coupon")))
 
     # Detect if current turn is answering one of the guided discovery slots
+    last_assistant_low = next(
+        (h.get("content", "").lower() for h in reversed(history) if h.get("role") == "assistant"),
+        "",
+    )
+    expect_seats_now = "seat" in last_assistant_low or "how many" in last_assistant_low
     is_slot_answer = bool(
         not (wants_subs or wants_invoices or wants_discount or wants_create_draft)
         and (
             _extract_product_hint(low)
             or _extract_region(low)
             or _extract_period(low)
-            or _extract_seats(low) is not None
+            or _extract_seats(low, expect_seats=expect_seats_now) is not None
         )
     )
 
