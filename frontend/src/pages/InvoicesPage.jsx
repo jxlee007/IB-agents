@@ -546,7 +546,11 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    notify.success(`Invoice INV-${previewInvoice.id} marked paid (demo — no payment gateway connected).`);
+                    const paidId = previewInvoice.id;
+                    setInvoices((prev) =>
+                      prev.map((inv) => (inv.id === paidId ? { ...inv, status: 'paid' } : inv))
+                    );
+                    notify.success(`Invoice INV-${paidId} marked paid (demo — no payment gateway connected).`);
                     setPreviewInvoice(null);
                   }}
                   className="btn-theme-primary h-10 px-5"
