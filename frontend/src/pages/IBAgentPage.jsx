@@ -341,7 +341,7 @@ export default function IBAgentPage() {
         return;
       }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${window.location.host}/ws/agent`;
+      const wsUrl = import.meta.env.VITE_WS_URL || `${proto}//${window.location.host}/ws/agent`;
       const ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
       let settled = false;
