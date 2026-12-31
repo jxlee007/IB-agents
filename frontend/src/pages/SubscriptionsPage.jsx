@@ -3,11 +3,13 @@ import {
   getSubscriptions, 
   createSubscription, 
   updateSubscriptionStatus, 
+  cancelMySubscription,
   getPlans, 
   getProducts, 
   getCurrentUser 
 } from '../services/api';
 import notify from '../services/notify';
+import { runOptimisticUpdate } from '../utils/optimistic';
 import { SkeletonTableRows } from '../components/Skeleton';
 import SortableHeader from '../components/SortableHeader';
 import { useSort } from '../utils/useSort';
@@ -64,14 +66,37 @@ export default function SubscriptionsPage() {
   }, [statusFilter]);
 
   const handleStatusTransition = async (id, nextStatus) => {
-    const res = await updateSubscriptionStatus(id, nextStatus);
-    if (res.success) {
-      notify.success(`Subscription #${id} successfully transitioned to ${nextStatus}.`);
-      fetchData();
-    } else {
-      const errMsg = res.message || res.error || 'Failed to transition subscription status.';
-      notify.error(errMsg);
-    }
+    const prevSnapshot = subscriptions;
+    await runOptimisticUpdate({
+      applyLocal: () =>
+        setSubscriptions((prev) => prev.map((s) => (s.id === id ? { ...s, status: nextStatus } : s))),
+      request: () => updateSubscriptionStatus(id, nextStatus),
+      onCommit: (updated) => {
+        if (updated?.id) {
+          setSubscriptions((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
+        }
+      },
+      onRollback: () => setSubscriptions(prevSnapshot),
+      successMessage: `Subscription #${id} transitioned to ${nextStatus}.`,
+      errorMessage: 'Failed to transition subscription status — reverted.',
+    });
+  };
+
+  const handleCancelMySubscription = async (sub) => {
+    const prevSnapshot = subscriptions;
+    await runOptimisticUpdate({
+      applyLocal: () =>
+        setSubscriptions((prev) => prev.map((s) => (s.id === sub.id ? { ...s, status: 'closed' } : s))),
+      request: () => cancelMySubscription(sub.id),
+      onCommit: (updated) => {
+        if (updated?.id) {
+          setSubscriptions((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
+        }
+      },
+      onRollback: () => setSubscriptions(prevSnapshot),
+      successMessage: `Subscription ${sub.number} cancelled.`,
+      errorMessage: 'Could not cancel subscription — reverted.',
+    });
   };
 
   const handleCreateSubscription = async (e) => {
@@ -212,7 +237,16 @@ export default function SubscriptionsPage() {
                 {sub.number}
               </div>
               <div className="col-span-3">
-                <div className="text-[var(--ink-primary)] font-medium text-sm">Customer #{sub.customer_id}</div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[var(--ink-primary)] font-medium text-sm">
+                    {sub.customer_email || `Customer #${sub.customer_id}`}
+                  </span>
+                  {sub.customer_region && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase border border-[var(--border-control)] bg-[var(--surface-sage-tint)] text-[var(--ink-primary)] rounded-[var(--radius-pill)]">
+                      {sub.customer_region}
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-neutral-500 dark:text-neutral-600">{sub.payment_terms || 'Standard'}</div>
               </div>
               <div className="col-span-2 text-xs text-neutral-700 dark:text-neutral-500">{sub.start_date}</div>
@@ -222,7 +256,7 @@ export default function SubscriptionsPage() {
                   {isCustomer ? (
                     sub.status !== 'closed' && (
                       <button
-                        onClick={() => notify.info(`Cancellation requested for ${sub.number} (demo mode).`)}
+                        onClick={() => handleCancelMySubscription(sub)}
                         className="btn-theme-danger h-8 px-3 text-xs"
                       >
                         Cancel
@@ -302,7 +336,7 @@ export default function SubscriptionsPage() {
               {isCustomer ? (
                 sub.status !== 'closed' && (
                   <button
-                    onClick={() => notify.info(`Cancellation requested for ${sub.number} (demo mode).`)}
+                    onClick={() => handleCancelMySubscription(sub)}
                     className="btn-theme-danger w-full min-h-[44px]"
                   >
                     Cancel Subscription

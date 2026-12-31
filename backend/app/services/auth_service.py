@@ -30,6 +30,8 @@ def register_user(payload: RegisterRequest, db: Session) -> User:
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role=payload.role,
+        region=getattr(payload, "region", "IN") or "IN",
+        tax_id=getattr(payload, "tax_id", None),
     )
     db.add(user)
     db.commit()

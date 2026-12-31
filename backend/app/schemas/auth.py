@@ -11,6 +11,8 @@ class RegisterRequest(BaseModel):
     password: str
     full_name: str
     role: str = "customer"
+    region: str = "IN"
+    tax_id: Optional[str] = None
 
     @field_validator("password")
     @classmethod
@@ -33,6 +35,14 @@ class RegisterRequest(BaseModel):
             raise ValueError(f"must be one of: {', '.join(allowed)}")
         return v
 
+    @field_validator("region")
+    @classmethod
+    def region_valid(cls, v: str) -> str:
+        upper = (v or "IN").upper()
+        if upper not in ("IN", "US", "EU"):
+            raise ValueError("must be one of: IN, US, EU")
+        return upper
+
 
 class LoginRequest(BaseModel):
     """Payload for POST /api/auth/login."""
@@ -48,6 +58,8 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: str
+    region: str = "IN"
+    tax_id: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

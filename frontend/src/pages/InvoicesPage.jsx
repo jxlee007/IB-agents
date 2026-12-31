@@ -3,6 +3,8 @@ import {
   getInvoices, 
   generateInvoice, 
   updateInvoiceStatus, 
+  payInvoice,
+  downloadInvoicePdf,
   getSubscriptions, 
   getCurrentUser,
   getMyAuditFlags,
@@ -11,7 +13,9 @@ import notify from '../services/notify';
 import { SkeletonTableRows } from '../components/Skeleton';
 import SortableHeader from '../components/SortableHeader';
 import { useSort } from '../utils/useSort';
-import { Receipt, Plus, AlertCircle, Filter, ChevronDown, ChevronUp, Lock } from 'lucide-react';
+import { runOptimisticUpdate } from '../utils/optimistic';
+import { getRegionMeta, formatMoney } from '../utils/region';
+import { Receipt, Plus, AlertCircle, Filter, ChevronDown, ChevronUp, Lock, Download, Printer } from 'lucide-react';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState([]);
@@ -100,13 +104,52 @@ export default function InvoicesPage() {
   };
 
   const handleStatusChange = async (id, nextStatus) => {
-    const res = await updateInvoiceStatus(id, nextStatus);
-    if (res.success) {
-      notify.success(`Invoice #${id} transitioned to ${nextStatus}.`);
-      fetchData();
-    } else {
-      const errMsg = res.message || res.error || 'Failed to update status.';
-      notify.error(errMsg);
+    const prevSnapshot = invoices;
+    await runOptimisticUpdate({
+      applyLocal: () =>
+        setInvoices((prev) => prev.map((inv) => (inv.id === id ? { ...inv, status: nextStatus } : inv))),
+      request: () => updateInvoiceStatus(id, nextStatus),
+      onCommit: (updated) => {
+        if (updated?.id) {
+          setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? { ...inv, ...updated } : inv)));
+        }
+      },
+      onRollback: () => setInvoices(prevSnapshot),
+      successMessage: `Invoice INV-${id} updated to ${nextStatus}.`,
+      errorMessage: 'Failed to update invoice status — reverted.',
+    });
+  };
+
+  const handlePayInvoice = async (inv) => {
+    const prevSnapshot = invoices;
+    const prevPreview = previewInvoice;
+    await runOptimisticUpdate({
+      applyLocal: () => {
+        setInvoices((prev) => prev.map((row) => (row.id === inv.id ? { ...row, status: 'paid' } : row)));
+        setPreviewInvoice((cur) => (cur && cur.id === inv.id ? { ...cur, status: 'paid' } : cur));
+      },
+      request: () => payInvoice(inv.id),
+      onCommit: (updated) => {
+        if (updated?.id) {
+          setInvoices((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+          setPreviewInvoice((cur) => (cur && cur.id === updated.id ? { ...cur, ...updated } : cur));
+        }
+      },
+      onRollback: () => {
+        setInvoices(prevSnapshot);
+        setPreviewInvoice(prevPreview);
+      },
+      successMessage: `Invoice INV-${inv.id} paid — receipt ready to download or print.`,
+      errorMessage: 'Payment could not be saved — reverted.',
+    });
+  };
+
+  const handleDownloadPdf = async (inv) => {
+    const reg = inv.customer_region || user?.region || 'IN';
+    try {
+      await downloadInvoicePdf(inv.id, reg, inv.status === 'paid');
+    } catch (err) {
+      notify.error(err?.message || 'Could not download PDF receipt.');
     }
   };
 
@@ -226,6 +269,7 @@ export default function InvoicesPage() {
           ) : (
           sortedInvoices.map((inv) => {
             const linkedFlag = myFlags.find((f) => f.entity_type === 'invoice' && f.entity_id === inv.id && f.resolution_reason);
+            const rowRegion = inv.customer_region || user?.region || 'IN';
             return (
             <div
               key={inv.id}
@@ -234,18 +278,30 @@ export default function InvoicesPage() {
                 isCustomer ? 'cursor-pointer' : ''
               }`}
             >
-              <div className="font-bold font-mono text-xs text-[var(--ink-primary)]">INV-{inv.id}</div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold font-mono text-xs text-[var(--ink-primary)]">INV-{inv.id}</span>
+                  {!isCustomer && inv.customer_region && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase border border-[var(--border-control)] bg-[var(--surface-sage-tint)] text-[var(--ink-primary)] rounded-[var(--radius-pill)]">
+                      {inv.customer_region}
+                    </span>
+                  )}
+                </div>
+                {!isCustomer && inv.customer_email && (
+                  <div className="text-[11px] text-[var(--ink-muted)] truncate">{inv.customer_email}</div>
+                )}
+              </div>
               <div className="font-medium text-neutral-800 dark:text-neutral-100">
                 <span className="px-2 py-0.5 rounded-[var(--radius-inner)] bg-[var(--surface-empty)] text-xs font-mono">
                   {inv.billing_period_key}
                 </span>
               </div>
-              <div className="text-xs text-neutral-600 dark:text-neutral-500">
-                <div>Net: ₹{Number(inv.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
-                <div>Tax: ₹{Number(inv.tax_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+              <div className="text-xs text-neutral-600 dark:text-neutral-500 tabular-nums">
+                <div>Net: {formatMoney(inv.subtotal, rowRegion)}</div>
+                <div>Tax: {formatMoney(inv.tax_amount, rowRegion)}</div>
               </div>
               <div className="text-right font-extrabold text-[var(--ink-primary)] text-base tabular-nums">
-                ₹{Number(inv.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {formatMoney(inv.total, rowRegion)}
               </div>
               <div className="text-center text-xs text-neutral-700 dark:text-neutral-500 whitespace-nowrap tabular-nums">{inv.due_date || 'N/A'}</div>
               <div className="text-center">{statusBadge(inv.status)}</div>
@@ -270,6 +326,12 @@ export default function InvoicesPage() {
                     </>
                   ) : (
                     <>
+                      <button
+                        onClick={() => setPreviewInvoice(inv)}
+                        className="btn-theme-secondary h-7 px-2.5 text-xs whitespace-nowrap"
+                      >
+                        {inv.status === 'paid' ? 'Receipt' : 'View'}
+                      </button>
                       {inv.status === 'draft' && (
                         <button
                           onClick={() => handleStatusChange(inv.id, 'confirmed')}
@@ -475,90 +537,128 @@ export default function InvoicesPage() {
           onClick={() => setPreviewInvoice(null)}
         >
           <div
+            id="printable-receipt"
             className="card-theme w-full max-w-lg p-6 sm:p-8 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 pb-4" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-              <div>
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)]">
-                  Invoice Preview
-                </p>
-                <h3 className="font-display text-2xl font-semibold text-[var(--ink-primary)] mt-0.5">
-                  INV-{previewInvoice.id}
-                </h3>
-              </div>
-              {statusBadge(previewInvoice.status)}
-            </div>
+            {(() => {
+              const reg = previewInvoice.customer_region || user?.region || 'IN';
+              const meta = getRegionMeta(reg);
+              const isPaid = previewInvoice.status === 'paid';
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-3 pb-4" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--ink-muted)]">
+                        {isPaid ? 'Paid Receipt' : 'Invoice Preview'} · {meta.code} ({meta.currency})
+                      </p>
+                      <h3 className="font-display text-2xl font-semibold text-[var(--ink-primary)] mt-0.5">
+                        INV-{previewInvoice.id}
+                      </h3>
+                      <p className="text-xs text-[var(--ink-secondary)] mt-1">
+                        {meta.sellerTaxIdLabel}: <span className="font-mono font-semibold">{meta.sellerTaxId}</span>
+                      </p>
+                    </div>
+                    {statusBadge(previewInvoice.status)}
+                  </div>
 
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <div className="text-xs text-[var(--ink-muted)]">Billing Period</div>
-                <div className="font-mono font-semibold text-[var(--ink-primary)] mt-0.5">
-                  {previewInvoice.billing_period_key}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[var(--ink-muted)]">Due Date</div>
-                <div className="font-semibold text-[var(--ink-primary)] mt-0.5">
-                  {previewInvoice.due_date || 'N/A'}
-                </div>
-              </div>
-            </div>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <div className="text-xs text-[var(--ink-muted)]">Billing Period</div>
+                      <div className="font-mono font-semibold text-[var(--ink-primary)] mt-0.5">
+                        {previewInvoice.billing_period_key}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-[var(--ink-muted)]">Due Date</div>
+                      <div className="font-semibold text-[var(--ink-primary)] mt-0.5">
+                        {previewInvoice.due_date || 'N/A'}
+                      </div>
+                    </div>
+                    {previewInvoice.customer_email && (
+                      <div className="col-span-2">
+                        <div className="text-xs text-[var(--ink-muted)]">Billed To ({meta.label})</div>
+                        <div className="font-medium text-[var(--ink-primary)] mt-0.5 break-all">
+                          {previewInvoice.customer_email}
+                        </div>
+                      </div>
+                    )}
+                    {previewInvoice.customer_tax_id && (
+                      <div className="col-span-2">
+                        <div className="text-xs text-[var(--ink-muted)]">{meta.customerTaxIdLabel}</div>
+                        <div className="font-mono font-semibold text-[var(--ink-primary)] mt-0.5">
+                          {previewInvoice.customer_tax_id}
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-            <div
-              className="p-4 space-y-2 text-sm tabular-nums"
-              style={{
-                backgroundColor: 'var(--surface-muted)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-inner)',
-              }}
-            >
-              <div className="flex justify-between text-[var(--ink-secondary)]">
-                <span>Subtotal</span>
-                <span>₹{Number(previewInvoice.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between text-[var(--ink-secondary)]">
-                <span>Tax</span>
-                <span>₹{Number(previewInvoice.tax_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div
-                className="flex justify-between pt-2 text-base font-bold text-[var(--ink-primary)]"
-                style={{ borderTop: '1px solid var(--border-subtle)' }}
-              >
-                <span>Total Due</span>
-                <span>₹{Number(previewInvoice.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-              </div>
-            </div>
+                  <div
+                    className="p-4 space-y-2 text-sm tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--surface-muted)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-inner)',
+                    }}
+                  >
+                    <div className="flex justify-between text-[var(--ink-secondary)]">
+                      <span>Subtotal</span>
+                      <span>{formatMoney(previewInvoice.subtotal, reg)}</span>
+                    </div>
+                    <div className="flex justify-between text-[var(--ink-secondary)]">
+                      <span>Tax ({meta.taxLabel})</span>
+                      <span>{formatMoney(previewInvoice.tax_amount, reg)}</span>
+                    </div>
+                    <div
+                      className="flex justify-between pt-2 text-base font-bold text-[var(--ink-primary)]"
+                      style={{ borderTop: '1px solid var(--border-subtle)' }}
+                    >
+                      <span>{isPaid ? 'Amount Paid' : 'Total Due'}</span>
+                      <span>{formatMoney(previewInvoice.total, reg)}</span>
+                    </div>
+                  </div>
 
-            {previewInvoice.notes && (
-              <p className="text-xs text-[var(--ink-secondary)]">{previewInvoice.notes}</p>
-            )}
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    {meta.note} {previewInvoice.notes || ''}
+                  </p>
 
-            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPreviewInvoice(null)}
-                className="btn-theme-secondary h-10 px-4"
-              >
-                Close
-              </button>
-              {isCustomer && (previewInvoice.status === 'draft' || previewInvoice.status === 'confirmed') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const paidId = previewInvoice.id;
-                    setInvoices((prev) =>
-                      prev.map((inv) => (inv.id === paidId ? { ...inv, status: 'paid' } : inv))
-                    );
-                    notify.success(`Invoice INV-${paidId} marked paid (demo — no payment gateway connected).`);
-                    setPreviewInvoice(null);
-                  }}
-                  className="btn-theme-primary h-10 px-5"
-                >
-                  Pay Invoice
-                </button>
-              )}
-            </div>
+                  <div className="no-print flex flex-wrap justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPdf(previewInvoice)}
+                      className="btn-theme-secondary h-10 px-4"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{isPaid ? 'Download Receipt' : 'Download PDF'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="btn-theme-secondary h-10 px-4"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>Print</span>
+                    </button>
+                    {isCustomer && (previewInvoice.status === 'draft' || previewInvoice.status === 'confirmed') && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayInvoice(previewInvoice)}
+                        className="btn-theme-primary h-10 px-5"
+                      >
+                        Pay Invoice
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewInvoice(null)}
+                      className="btn-theme-secondary h-10 px-4"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

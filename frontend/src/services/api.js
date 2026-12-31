@@ -258,6 +258,41 @@ export async function updateInvoiceStatus(id, newStatus) {
   });
 }
 
+export async function payInvoice(id) {
+  return await apiRequest(`/api/invoices/${id}/pay`, {
+    method: 'POST',
+  });
+}
+
+export async function cancelMySubscription(id) {
+  return await apiRequest(`/api/subscriptions/${id}/cancel`, {
+    method: 'POST',
+  });
+}
+
+export async function downloadInvoicePdf(id, region = '', isPaid = false) {
+  const headers = {};
+  const token = getAuthToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const query = region ? `?region=${encodeURIComponent(region)}` : '';
+  const response = await fetch(`${BASE_URL}/api/invoices/${id}/pdf${query}`, {
+    headers,
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Could not download PDF (${response.status}).`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${isPaid ? 'receipt' : 'invoice'}-${id}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 // ── Payments ────────────────────────────────────────────────────────────────
 export async function getPayments() {
   return await apiRequest('/api/payments');

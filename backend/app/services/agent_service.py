@@ -198,9 +198,19 @@ def _extract_seats(low: str, expect_seats: bool = False) -> Optional[int]:
     return None
 
 
-def _extract_sales_slots(history: list[dict[str, str]], message: str) -> dict:
-    """Zero-token deterministic slot extractor merging past user turns with current message."""
-    slots: dict = {"goal": None, "region": None, "period": None, "seats": None}
+def _extract_sales_slots(
+    history: list[dict[str, str]],
+    message: str,
+    default_region: Optional[str] = None,
+) -> dict:
+    """Zero-token deterministic slot extractor merging user.region default + past turns + current message."""
+    norm_region = (default_region or "").upper()
+    slots: dict = {
+        "goal": None,
+        "region": norm_region if norm_region in ("IN", "US", "EU") else None,
+        "period": None,
+        "seats": None,
+    }
     for h in history:
         if h.get("role") != "user":
             continue
@@ -372,7 +382,7 @@ def _run_rule_based_tools(
     parts: list[str] = []
     spoken_parts: list[str] = []
 
-    slots = _extract_sales_slots(history or [], message)
+    slots = _extract_sales_slots(history or [], message, default_region=getattr(user, "region", None))
     next_slot, next_spoken, next_visual = _next_slot_question(slots)
     slots_hint = _format_slots_hint(slots, next_slot)
 

@@ -48,6 +48,8 @@ class SubscriptionRead(BaseModel):
     payment_terms: Optional[str]
     status: str
     notes: Optional[str]
+    customer_region: Optional[str] = "IN"
+    customer_email: Optional[str] = None
     lines: List[SubscriptionLineRead] = []
     model_config = {"from_attributes": True}
 

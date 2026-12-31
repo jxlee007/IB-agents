@@ -37,6 +37,9 @@ class InvoiceRead(BaseModel):
     due_date: Optional[date]
     status: str
     notes: Optional[str]
+    customer_region: Optional[str] = "IN"
+    customer_email: Optional[str] = None
+    customer_tax_id: Optional[str] = None
     lines: List[InvoiceLineRead] = []
     model_config = {"from_attributes": True}
 

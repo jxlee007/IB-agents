@@ -348,6 +348,32 @@ html.dark :focus-visible {
   border-radius: var(--radius-pill);
 }
 
+/* Clean receipt printing: show ONLY #printable-receipt in black on white */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #printable-receipt,
+  #printable-receipt * {
+    visibility: visible !important;
+  }
+  #printable-receipt {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 24px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
 /* Sleek slider-only scrollbars (hide up/down arrow buttons and track background) */
 * {
   scrollbar-width: thin;

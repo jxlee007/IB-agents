@@ -160,22 +160,28 @@ export default function AuditFlagsPage() {
       notify.error("Please enter a reason before continuing.");
       return;
     }
+    const targetId = actionModal.flag.id;
+    const targetStatus = actionModal.targetStatus;
+    const prevFlags = flags;
     setSubmittingReason(true);
-    const res = await updateAuditFlag(
-      actionModal.flag.id,
-      actionModal.targetStatus,
-      cleaned,
+    // Optimistic update: flip status immediately (0ms perceived lag), rollback on error
+    setFlags((prev) =>
+      statusFilter === "all"
+        ? prev.map((f) => (f.id === targetId ? { ...f, status: targetStatus, resolution_reason: cleaned } : f))
+        : prev.filter((f) => f.id !== targetId)
     );
+    setActionModal(null);
+    setReasonText("");
+    const res = await updateAuditFlag(targetId, targetStatus, cleaned);
     setSubmittingReason(false);
-    if (res.success) {
-      notify.success(
-        `Flag #${actionModal.flag.id} marked ${actionModal.targetStatus}.`,
+    if (res.success && res.data) {
+      notify.success(`Flag #${targetId} marked ${targetStatus}.`);
+      setFlags((prev) =>
+        prev.map((f) => (f.id === targetId ? { ...f, ...res.data } : f))
       );
-      setActionModal(null);
-      setReasonText("");
-      loadFlags(statusFilter);
     } else {
-      notify.error(res.error || "Could not update flag.");
+      setFlags(prevFlags);
+      notify.error(res.error || "Could not update flag — reverted.");
     }
   };
 

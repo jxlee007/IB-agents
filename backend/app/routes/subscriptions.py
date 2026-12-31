@@ -1,4 +1,4 @@
-"""Subscription routes."""
+"""Subscription routes — including customer-owned Cancel endpoint."""
 from datetime import date
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status, HTTPException
@@ -18,6 +18,15 @@ from backend.app.models.user import User
 router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
 
 
+def _serialize_sub(sub) -> SubscriptionRead:
+    data = SubscriptionRead.model_validate(sub)
+    cust = getattr(sub, "customer", None)
+    if cust:
+        data.customer_region = (getattr(cust, "region", None) or "IN").upper()
+        data.customer_email = getattr(cust, "email", None)
+    return data
+
+
 @router.get("", response_model=StandardResponse[list[SubscriptionRead]])
 def get_subscriptions(
     customer_id: Optional[int] = Query(None),
@@ -25,11 +34,10 @@ def get_subscriptions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Customers can only see their own subscriptions
     if current_user.role == "customer":
         customer_id = current_user.id
     subs = list_subscriptions(db, customer_id=customer_id, status_filter=status_filter)
-    return ok([SubscriptionRead.model_validate(s) for s in subs])
+    return ok([_serialize_sub(s) for s in subs])
 
 
 @router.post("", response_model=StandardResponse[SubscriptionRead], status_code=status.HTTP_201_CREATED)
@@ -38,7 +46,7 @@ def add_subscription(
     db: Session = Depends(get_db),
     _: User = Depends(require_roles("admin", "staff")),
 ):
-    return ok(SubscriptionRead.model_validate(create_subscription(payload, db)), "Subscription created.")
+    return ok(_serialize_sub(create_subscription(payload, db)), "Subscription created.")
 
 
 @router.get("/{sub_id}", response_model=StandardResponse[SubscriptionRead])
@@ -53,7 +61,29 @@ def read_subscription(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this subscription.",
         )
-    return ok(SubscriptionRead.model_validate(sub))
+    return ok(_serialize_sub(sub))
+
+
+@router.post("/{sub_id}/cancel", response_model=StandardResponse[SubscriptionRead])
+def cancel_subscription(
+    sub_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Allow a customer to cancel (close) their own subscription in PostgreSQL."""
+    sub = get_subscription(sub_id, db)
+    if current_user.role == "customer" and sub.customer_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this subscription.",
+        )
+    if sub.status == "closed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Subscription is already closed.",
+        )
+    updated = update_subscription_status(sub_id, SubscriptionStatusUpdate(status="closed"), db)
+    return ok(_serialize_sub(updated), f"Subscription {sub.number} cancelled.")
 
 
 @router.patch("/{sub_id}/status", response_model=StandardResponse[SubscriptionRead])
@@ -64,7 +94,7 @@ def change_subscription_status(
     _: User = Depends(require_roles("admin", "staff")),
 ):
     return ok(
-        SubscriptionRead.model_validate(update_subscription_status(sub_id, payload, db)),
+        _serialize_sub(update_subscription_status(sub_id, payload, db)),
         "Status updated.",
     )
 
@@ -77,7 +107,7 @@ def pause_sub(
 ):
     """Pause an active subscription if plan permits."""
     return ok(
-        SubscriptionRead.model_validate(pause_subscription(sub_id, db)),
+        _serialize_sub(pause_subscription(sub_id, db)),
         "Subscription paused.",
     )
 
@@ -90,7 +120,7 @@ def resume_sub(
 ):
     """Resume a paused subscription."""
     return ok(
-        SubscriptionRead.model_validate(resume_subscription(sub_id, db)),
+        _serialize_sub(resume_subscription(sub_id, db)),
         "Subscription resumed to active.",
     )
 
