@@ -7,7 +7,14 @@ import { Lock, Mail, ArrowRight, KeyRound, X } from 'lucide-react';
 export default function Login({ onAuthSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [demoRegion, setDemoRegion] = useState('IN');
   const [loading, setLoading] = useState(false);
+
+  const DEMO_CUSTOMER_BY_REGION = {
+    IN: { email: 'aarav.in@demo.local', password: 'Demo@1234' },
+    US: { email: 'alex.us@demo.local', password: 'Demo@1234' },
+    EU: { email: 'lukas.eu@demo.local', password: 'Demo@1234' },
+  };
   const [showResetModal, setShowResetModal] = useState(false);
 
   React.useEffect(() => {
@@ -175,11 +182,37 @@ export default function Login({ onAuthSuccess }) {
             </button>
             <button
               type="button"
-              onClick={() => fillCredentials('customer@ibauditagent.com', 'Customer@1234')}
+              onClick={() => {
+                const creds = DEMO_CUSTOMER_BY_REGION[demoRegion] || DEMO_CUSTOMER_BY_REGION.IN;
+                fillCredentials(creds.email, creds.password);
+              }}
               className="min-h-[44px] py-2 px-3 bg-[var(--surface-muted)] hover:bg-[var(--surface-sage-tint)] dark:hover:bg-slate-700 border-2 border-[var(--border-control)] hover:border-black text-neutral-800 dark:text-neutral-100 hover:text-black dark:hover:text-[var(--accent-primary)] rounded-[var(--radius-pill)] text-xs font-semibold transition text-center"
             >
               🏢 Customer
             </button>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <label
+              htmlFor="demo-customer-region"
+              className="text-[11px] font-semibold text-[var(--ink-secondary)] uppercase tracking-wider shrink-0"
+            >
+              Customer Region
+            </label>
+            <select
+              id="demo-customer-region"
+              value={demoRegion}
+              onChange={(e) => {
+                const next = e.target.value;
+                setDemoRegion(next);
+                const creds = DEMO_CUSTOMER_BY_REGION[next];
+                if (creds) fillCredentials(creds.email, creds.password);
+              }}
+              className="flex-1 min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border-control)] rounded-[var(--radius-pill)] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--brand-primary)]"
+            >
+              <option value="IN">India (IN — ₹ / GSTIN)</option>
+              <option value="US">United States (US — $ / EIN)</option>
+              <option value="EU">European Union (EU — € / VAT ID)</option>
+            </select>
           </div>
         </div>
 
