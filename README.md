@@ -6,7 +6,7 @@
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-3.4-b35f3b?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 
-A full-stack **Invoice & Billing (`IB`) Subscription ERP** *(not investment banking)* — extended with an **RBAC-scoped `IB Sales Agent`** (text, live DB tools, and streaming voice fallback) and a deterministic **Maker–Checker `Audit Agent`**.
+A full-stack **Invoice & Billing (`IB`) Subscription Saas** with an **RBAC-scoped `IB Sales Agent`** (text, live DB tools, and streaming voice fallback) and a deterministic **Maker–Checker `Audit Agent`**.
 
 > **One-line architecture:** `React 19 (Vite) → FastAPI (Routes → Schemas → Services → Models) → PostgreSQL`, with a streaming `/ws/agent` voice bridge and an advisory-locked billing/audit worker.
 
